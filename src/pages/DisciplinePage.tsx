@@ -1,5 +1,7 @@
+import { useEffect } from 'react';
 import { ArrowRight, Check, ChevronRight, Circle, CircleDot, Clock, Lock, Trophy } from 'lucide-react';
 import { getDiscipline, getPhase, isReady, passPercentOf } from '../content';
+import { prefetchDiscipline } from '../content/loader';
 import { useProgress } from '../lib/progress';
 import { disciplineTotals, isChallengeUnlocked, lockReason, phaseLessonsDone, phaseState } from '../lib/unlock';
 import { getIcon } from '../ui/icons';
@@ -9,6 +11,7 @@ import { NotFound } from './common';
 export function DisciplinePage({ id }: { id: string }) {
   const p = useProgress();
   const d = getDiscipline(id);
+  useEffect(() => prefetchDiscipline(d?.id), [d?.id]);
   if (!d) return <NotFound what="Disciplina" />;
   const Icon = getIcon(d.icon);
   const t = disciplineTotals(p, d);
@@ -85,7 +88,7 @@ export function DisciplinePage({ id }: { id: string }) {
                         <span className="grow">
                           <div className="t">{ph.challenge.title}</div>
                           <div className="s">
-                            {ph.challenge.questions.length} questões · passa com {passPercentOf(ph.challenge)}%
+                            {ph.challenge.questionCount} questões · passa com {passPercentOf(ph.challenge)}%
                             {ch ? ` · melhor nota ${ch.best}% em ${ch.attempts} tentativa${ch.attempts === 1 ? '' : 's'}` : ''}
                           </div>
                         </span>

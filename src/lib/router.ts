@@ -7,6 +7,7 @@ export type Route =
   | { name: 'lesson'; id: string; step: number }
   | { name: 'challenge'; id: string }
   | { name: 'progress' }
+  | { name: 'challenges' }
   | { name: 'gallery' }
   | { name: 'not-found'; path: string };
 
@@ -37,6 +38,7 @@ export function parseRoute(hash: string): Route {
   }
   if (head === 'c' && a && parts.length === 2) return { name: 'challenge', id: a };
   if (head === 'progresso' && parts.length === 1) return { name: 'progress' };
+  if (head === 'desafios' && parts.length === 1) return { name: 'challenges' };
   if (head === 'dev' && a === 'galeria') return { name: 'gallery' };
   return { name: 'not-found', path };
 }
@@ -62,4 +64,5 @@ export const href = {
   lesson: (id: string, step = 1) => `#/l/${id}/${step}`,
   challenge: (phaseId: string) => `#/c/${phaseId}`,
   progress: () => '#/progresso',
+  challenges: () => '#/desafios',
 };

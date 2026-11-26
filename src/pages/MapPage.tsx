@@ -1,19 +1,12 @@
+import { useEffect } from 'react';
 import { ArrowRight, Compass } from 'lucide-react';
-import { disciplines, isReady, levelOf } from '../content';
-import type { Discipline, DisciplineLevel } from '../content/types';
+import { disciplines, getLesson, getPhase, isReady, LEVELS, levelOf, type DisciplineMeta } from '../content';
+import { prefetchDiscipline } from '../content/loader';
 import { useProgress } from '../lib/progress';
 import { continueTarget, disciplineTotals, phaseLessonsDone, phaseLink, phaseState, totals } from '../lib/unlock';
 import { getIcon } from '../ui/icons';
 import { PHASE_STATE_LABEL, PhaseDotContent } from '../ui/shell';
 import '../styles/exercises.css';
-
-/** Seções do mapa, na ordem da jornada. Nível sem trilhas não aparece. */
-const LEVELS: { level: DisciplineLevel; title: string; description: string }[] = [
-  { level: 'base', title: 'Base', description: 'Os fundamentos técnicos: pensar como programador, algoritmos, desenho de sistemas e solução de problemas em produção.' },
-  { level: 'senior', title: 'Sênior', description: 'Autonomia técnica de ponta a ponta.' },
-  { level: 'staff', title: 'Staff e Principal', description: 'Decisões que atravessam times e anos: arquitetura, estratégia, escrita técnica e liderança sem cargo.' },
-  { level: 'transversal', title: 'Transversal — para todos os níveis', description: 'Criatividade, improviso responsável e conversas difíceis: o que faz diferença em qualquer fase da carreira.' },
-];
 
 const ROW_TOP = 44; // centro do nó ímpar (padding 14 + 30)
 const ROW_LOW = 86; // centro do nó par (padding 56 + 30)
@@ -40,6 +33,12 @@ export function MapPage() {
   const t = totals(p, disciplines);
   const cont = continueTarget(p, disciplines);
   const started = t.lessonsDone > 0 || !!p.last;
+
+  // Prefetch: trilha de "Continuar de onde parei".
+  useEffect(() => {
+    const m = cont?.match(/^#\/(l|c)\/([^/]+)/);
+    prefetchDiscipline(m ? (m[1] === 'l' ? getLesson(m[2]) : getPhase(m[2]))?.discipline.id : undefined);
+  }, [cont]);
 
   return (
     <>
@@ -95,7 +94,7 @@ export function MapPage() {
   );
 }
 
-function Trail({ d, number }: { d: Discipline; number: number }) {
+function Trail({ d, number }: { d: DisciplineMeta; number: number }) {
   const p = useProgress();
   const Icon = getIcon(d.icon);
   const dt = disciplineTotals(p, d);

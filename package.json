@@ -4,10 +4,13 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "manifest": "tsx scripts/gen-manifest.ts",
+    "predev": "npm run manifest",
     "dev": "vite",
+    "prebuild": "npm run manifest",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "check": "tsc --noEmit",
+    "check": "npm run manifest && tsc --noEmit",
     "validate": "tsx scripts/validate.ts"
   },
   "dependencies": {

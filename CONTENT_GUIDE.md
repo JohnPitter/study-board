@@ -9,6 +9,11 @@ A fase de referência completa é `src/content/pensamento/f1.ts`: copie a estrut
 - Não edite `src/content/index.ts`, `types.ts`, `<disciplina>/index.ts` nem a UI. Os arquivos de fase de cada trilha já existem e já estão registrados (fases sem conteúdo usam `status: 'em-breve'`).
 - Para publicar uma fase: troque `status: 'em-breve'` por `status: 'pronto'` (ou remova o campo), preencha `lessons` e `challenge`.
 - Rode `npm run validate` (conteúdo), `npm run check` (tipos) e abra `npm run dev` para ver.
+- O app carrega cada trilha sob demanda (um chunk por trilha) e usa um **manifesto leve** gerado do conteúdo
+  (`src/content/manifest.generated.ts`: ids, títulos, contagens). Ele é regenerado sozinho em `npm run dev`,
+  `npm run build` e `npm run check` (ou à mão com `npm run manifest`) — commite o arquivo junto com a fase.
+  O `npm run validate` falha se o manifesto divergir do conteúdo. Nunca edite o manifesto à mão.
+- Trilha nova (raro): registre-a em `src/content/full.ts` e em `src/content/chunks.ts` e rode `npm run manifest`.
 
 ## Regras de ids
 

@@ -15,8 +15,9 @@ Jornada interativa de estudo para engenharia de software: lições curtas, exemp
 npm install
 npm run dev        # servidor de desenvolvimento
 npm run check      # checagem de tipos (tsc)
-npm run validate   # valida o conteúdo (ids, fases, desafios)
-npm run build      # build de produção em dist/
+npm run validate   # valida o conteúdo (ids, fases, desafios) e o manifesto
+npm run manifest   # regenera src/content/manifest.generated.ts (automático em dev/build/check)
+npm run build      # build de produção em dist/ (um chunk por trilha, carregado sob demanda)
 ```
 
 Para escrever ou editar conteúdo, veja o [CONTENT_GUIDE.md](./CONTENT_GUIDE.md).

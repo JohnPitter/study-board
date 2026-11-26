@@ -699,9 +699,9 @@
 .callout-icon svg { width: 15px; height: 15px; }
 .step-foot { margin-top: 16px; padding-top: 12px; border-top: 1px dashed var(--border-strong); }
 .step-nav { display: flex; gap: 10px; }
-.step-nav .btn { min-height: 44px; }
+.step-nav .btn { min-height: 44px; min-width: 0; white-space: normal; }
 .step-nav .btn-primary { flex: 1; min-width: 0; justify-content: space-between; text-align: left; }
-.btn-stack { display: grid; min-width: 0; line-height: 1.2; font-size: 12.5px; }
+.btn-stack { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; line-height: 1.2; font-size: 12.5px; }
 .btn-stack .btn-sub { max-width: none; }
 .key-hint { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px; font-size: 11.5px; color: var(--muted); }
 .key-hint svg { width: 14px; height: 14px; }
@@ -772,9 +772,12 @@
   padding: 22px;
   text-align: center;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   justify-items: center;
 }
+.done-panel > * { max-width: 100%; min-width: 0; }
+.done-panel > p { overflow-wrap: anywhere; }
 .done-badge {
   display: grid;
   place-items: center;
@@ -788,7 +791,13 @@
   animation: pop-in 300ms var(--ease);
 }
 .done-badge svg { width: 28px; height: 28px; }
-.done-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.done-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; justify-self: stretch; min-width: 0; }
+/* Botões de ação nunca impõem largura mínima ao card: encolhem e o subtítulo elipsa. */
+.done-actions > .btn { min-width: 0; }
+/* "Próxima lição / Lição pendente": rótulo em cima, título embaixo, largura total do card. */
+.btn-next { flex: 1 1 100%; justify-content: space-between; text-align: left; min-height: 48px; }
+.btn-next .btn-stack { font-size: 14px; gap: 1px; }
+.btn-next .btn-sub { font-size: 12.5px; }
 
 .placeholder-visual {
   display: grid;
@@ -1020,7 +1029,7 @@
 .hero-stats b { display: block; font-size: 22px; color: var(--text); }
 .hero .bar { margin-top: 14px; max-width: 460px; height: 10px; }
 @media (max-width: 760px) {
-  .hero { grid-template-columns: 1fr; padding: 20px; }
+  .hero { grid-template-columns: minmax(0, 1fr); padding: 20px; }
   .hero-side { justify-items: start; }
 }
 
@@ -1212,3 +1221,165 @@ a.lesson-row:hover { border-color: var(--edge); }
 .gallery { display: grid; gap: 18px; }
 .gallery-item .stage-canvas { margin: 0; }
 .gallery-item h3 { margin-bottom: 10px; font-family: var(--font-mono); font-size: 13px; }
+
+/* =================================================================== */
+/* Segurança de layout (nada estoura o card nem a página)               */
+/* =================================================================== */
+
+/*
+ * Grade de uma coluna sem `grid-template-columns` usa uma coluna implícita `auto`,
+ * que cresce até o min-content do filho mais largo (botão com nowrap, código, URL)
+ * e empurra o conteúdo para fora do card. `minmax(0, 1fr)` prende a coluna à
+ * largura do pai; o filho largo passa a quebrar, elipsar ou rolar dentro de si.
+ */
+.side-col, .step-body, .changes ul, .checklist, .phase-lessons, .question, .q-options, .q-order-list,
+.challenge-intro, .result, .result-list, .hero-side, .journey, .trail-text, .phase-list, .phase-block-head .grow,
+.phase-body, .settings-card, .confirm-box, .state-card, .gallery, .lesson-head-text {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Itens centralizados/alinhados (não esticados) ficam no máximo da largura do pai. */
+.result > *, .state-card > *, .hero-side > *, .challenge-intro > * { max-width: 100%; min-width: 0; }
+/* Linhas de ações: botões encolhem em vez de impor largura mínima. */
+.chip-row > .btn, .q-actions > .btn, .done-actions > .btn { min-width: 0; }
+.state-card p, .result p, .challenge-intro p { overflow-wrap: anywhere; }
+
+/* =================================================================== */
+/* Carregamento sob demanda (palco / coluna)                            */
+/* =================================================================== */
+
+.content-status {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: center;
+  gap: 8px;
+  min-height: 160px;
+  margin: auto;
+  padding: 24px 16px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+.content-status > * { max-width: 100%; }
+.content-status svg { width: 22px; height: 22px; }
+.content-status.is-error { color: var(--text-2); }
+.content-status.is-error > svg { width: 30px; height: 30px; color: var(--danger); }
+.content-status .chip-row { justify-content: center; margin-top: 4px; }
+.challenge-intro > .content-status { justify-items: start; text-align: left; margin: 0; min-height: 120px; padding: 8px 0; }
+.stage-canvas > .content-status { position: relative; z-index: 1; }
+.spin { animation: spin 900ms linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.skeleton { display: grid; gap: 10px; padding: 4px 0; }
+.skeleton span {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--surface-sunk), var(--surface-2), var(--surface-sunk));
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+.skeleton span:first-child { height: 18px; width: 60% !important; margin-bottom: 6px; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+
+/* =================================================================== */
+/* Página de desafios (#/desafios)                                      */
+/* =================================================================== */
+
+.challenges-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
+.challenges-page > .hero { margin-bottom: 0; }
+.ch-hero p a { color: var(--text); }
+
+.ch-tracks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+}
+.ch-track-sum { display: flex; align-items: center; gap: 12px; padding: 10px 14px; min-width: 0; }
+.ch-track-sum .trail-icon { width: 36px; height: 36px; border-radius: 10px; }
+.ch-track-sum .trail-icon svg { width: 18px; height: 18px; }
+.ch-track-sum .grow { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.ch-track-sum .t { font-weight: 700; font-size: 14px; line-height: 1.25; text-decoration: none; overflow-wrap: anywhere; }
+.ch-track-sum .t:hover { text-decoration: underline; }
+.ch-track-sum .bar { height: 6px; }
+.ch-track-sum .count { font-size: 12px; color: var(--text); }
+
+.ch-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.ch-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-2);
+  font-weight: 700;
+  font-size: 13.5px;
+}
+.ch-filter:hover { border-color: var(--edge); color: var(--text); }
+.ch-filter.is-active { background: var(--accent); color: var(--accent-text); border-color: var(--accent-border); box-shadow: var(--pop-sm); }
+.ch-filter.is-active .count { color: inherit; opacity: 0.85; }
+
+.ch-empty { display: flex; align-items: center; gap: 10px; padding: 18px 20px; color: var(--muted); }
+.ch-empty svg { width: 20px; height: 20px; flex: none; }
+
+.ch-level { gap: 16px; }
+.challenges-page .level-section + .level-section { margin-top: 12px; }
+.ch-track { padding: 18px 20px 20px; min-width: 0; }
+.ch-track .trail-head h3 { font-size: 18px; }
+.ch-track .trail-head h3 a { text-decoration: none; }
+.ch-track .trail-head h3 a:hover { text-decoration: underline; }
+.ch-grid {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+}
+.ch-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-raised);
+}
+.ch-item.st-passed { border-color: var(--success); background: var(--success-soft); }
+.ch-item.st-failed { border-color: var(--danger); }
+.ch-item.st-locked { background: var(--surface-2); border-style: dashed; }
+.ch-item-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ch-item-top .pill { box-shadow: none; }
+.ch-item-title { font-size: 15.5px; line-height: 1.3; overflow-wrap: anywhere; }
+.ch-item.st-locked .ch-item-title { color: var(--text-2); }
+.ch-item-phase { font-size: 13px; color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; }
+.ch-item-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; font-family: var(--font-mono); font-size: 12px; color: var(--text-2); }
+.ch-item-meta span { display: inline-flex; align-items: center; gap: 5px; }
+.ch-item-meta svg { width: 13px; height: 13px; color: var(--muted); }
+.ch-types { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 5px; }
+.ch-types li {
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  font-size: 11.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.ch-types li.is-prod { border-color: var(--t-fg); background: var(--t-bg); color: var(--t-ink); font-weight: 700; }
+.ch-item-detail { display: flex; align-items: flex-start; gap: 6px; font-size: 13px; color: var(--text-2); line-height: 1.4; margin-top: auto; overflow-wrap: anywhere; min-width: 0; }
+.ch-item-detail svg { width: 14px; height: 14px; flex: none; margin-top: 2px; color: var(--muted); }
+.ch-item > .btn { align-self: flex-start; min-width: 0; }
+@media (max-width: 420px) {
+  .ch-track { padding: 14px; }
+  .ch-item { padding: 12px; }
+}
+/* Texto de questão/opção: palavras longas (identificadores, URLs) quebram em vez de alargar a coluna. */
+.q-prompt, .q-option, .q-feedback, .result-list li, .step-body, .callout { overflow-wrap: anywhere; }
+.q-option > span:last-child { min-width: 0; }

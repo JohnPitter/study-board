@@ -6,6 +6,9 @@ import './styles/tokens.css';
 import './styles/base.css';
 import './styles/app.css';
 import './styles/visuals.css';
+// Palco e exercícios no CSS principal: a tela de carregamento da lição usa as mesmas classes.
+import './styles/iso.css';
+import './styles/exercises.css';
 import { App } from './App';
 
 createRoot(document.getElementById('root')!).render(

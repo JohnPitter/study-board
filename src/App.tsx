@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useRoute } from './lib/router';
 import { ChallengePage } from './pages/ChallengePage';
+import { ChallengesPage } from './pages/ChallengesPage';
 import { NotFound } from './pages/common';
 import { DisciplinePage } from './pages/DisciplinePage';
-import { GalleryPage } from './pages/GalleryPage';
 import { LessonPage } from './pages/LessonPage';
 import { MapPage } from './pages/MapPage';
 import { ProgressPage } from './pages/ProgressPage';
 import { Drawer, SearchDialog, TopBar, UiContext, useTheme } from './ui/shell';
+
+// Galeria de dev: chunk próprio (amostras não entram no chunk principal).
+const GalleryPage = lazy(() => import('./pages/GalleryPage').then((m) => ({ default: m.GalleryPage })));
 
 export function App() {
   const route = useRoute();
@@ -48,6 +51,7 @@ export function App() {
       gallery: 'Galeria',
       lesson: 'Lição',
       challenge: 'Desafio',
+      challenges: 'Desafios',
       discipline: 'Disciplina',
     };
     const t = titles[route.name];
@@ -63,7 +67,8 @@ export function App() {
     case 'lesson': page = <LessonPage id={route.id} step={route.step} />; break;
     case 'challenge': page = <ChallengePage id={route.id} />; break;
     case 'progress': page = <ProgressPage />; break;
-    case 'gallery': page = <GalleryPage />; break;
+    case 'challenges': page = <ChallengesPage />; break;
+    case 'gallery': page = <Suspense fallback={null}><GalleryPage /></Suspense>; break;
     default: page = <NotFound />;
   }
 

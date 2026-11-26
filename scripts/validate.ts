@@ -2,7 +2,10 @@
  * `npm run validate` — confere o conteúdo de todas as disciplinas e as
  * amostras da galeria. Sai com código 1 se houver erro.
  */
-import { disciplines } from '../src/content';
+import { disciplines } from '../src/content/full';
+import { contentLoaders } from '../src/content/chunks';
+import { manifest } from '../src/content/manifest.generated';
+import { diffMeta, toMeta } from '../src/content/meta';
 import type { Discipline } from '../src/content/types';
 import { validateContent } from '../src/content/validate';
 import { questionSamples, visualSamples } from '../src/dev/samples';
@@ -37,6 +40,18 @@ const issues = [
   ...validateContent(disciplines, { iconNames }),
   ...validateContent([samples], { iconNames }).map((i) => ({ ...i, where: `[galeria] ${i.where}` })),
 ];
+
+// O manifesto leve (usado pelo app) não pode divergir do conteúdo completo.
+// Compara por estrutura (não por bytes: CRLF/indentação não importam).
+const manifestDiff = diffMeta(disciplines.map(toMeta), manifest);
+if (manifestDiff) {
+  issues.push({ level: 'error', where: 'manifest.generated.ts', message: `diverge do conteúdo (rode \`npm run manifest\`): ${manifestDiff}` });
+}
+const loaderIds = Object.keys(contentLoaders).sort().join(', ');
+const manifestIds = manifest.map((d) => d.id).sort().join(', ');
+if (loaderIds !== manifestIds) {
+  issues.push({ level: 'error', where: 'chunks.ts', message: `loaders (${loaderIds}) ≠ trilhas do manifesto (${manifestIds})` });
+}
 
 const errors = issues.filter((i) => i.level === 'error');
 const warnings = issues.filter((i) => i.level === 'warning');

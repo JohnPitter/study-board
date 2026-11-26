@@ -8,8 +8,7 @@
  * - O desafio abre quando todas as lições da fase foram concluídas.
  * - Modo livre destrava tudo.
  */
-import type { Discipline, Phase } from '../content/types';
-import { getLesson, getPhase, isReady } from '../content';
+import { getLesson, getPhase, isReady, type DisciplineMeta as Discipline, type PhaseMeta as Phase } from '../content';
 import type { Progress } from './progress';
 
 export type PhaseState = 'soon' | 'locked' | 'available' | 'in-progress' | 'done';

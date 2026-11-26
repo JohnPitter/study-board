@@ -10,7 +10,8 @@ export const STORAGE_KEY = 'study-board:v1';
 export type Theme = 'light' | 'dark';
 
 export type LessonProgress = { done: boolean; lastStep: number };
-export type ChallengeProgress = { best: number; passed: boolean; attempts: number };
+/** `last` = nota da última tentativa (campo novo; progresso antigo usa `best`). */
+export type ChallengeProgress = { best: number; passed: boolean; attempts: number; last: number };
 
 /** Resposta salva de uma questão `aberta`/`cenario` (texto, critérios marcados, decisões). */
 export type SavedAnswer = { value: OpenAnswer | ScenarioAnswer; correct: boolean; at: number };
@@ -67,10 +68,12 @@ export function sanitize(raw: unknown): Progress {
   if (isObj(raw.challenges)) {
     for (const [id, v] of Object.entries(raw.challenges)) {
       if (isObj(v)) {
+        const best = Math.min(100, Math.max(0, num(v.best)));
         p.challenges[id] = {
-          best: Math.min(100, Math.max(0, num(v.best))),
+          best,
           passed: v.passed === true,
           attempts: Math.max(0, Math.floor(num(v.attempts))),
+          last: Math.min(100, Math.max(0, num(v.last, best))),
         };
       }
     }
@@ -153,14 +156,14 @@ export function completeLesson(lessonId: string) {
 
 /** Registra uma tentativa de desafio. `ratio` = acertos / total (0..1). */
 export function recordChallenge(phaseId: string, ratio: number, passPercent: number) {
-  const cur = state.challenges[phaseId] ?? { best: 0, passed: false, attempts: 0 };
+  const cur = state.challenges[phaseId] ?? { best: 0, passed: false, attempts: 0, last: 0 };
   const percent = Math.round(ratio * 100);
   const passed = ratio * 100 >= passPercent;
   commit({
     ...state,
     challenges: {
       ...state.challenges,
-      [phaseId]: { best: Math.max(cur.best, percent), passed: cur.passed || passed, attempts: cur.attempts + 1 },
+      [phaseId]: { best: Math.max(cur.best, percent), passed: cur.passed || passed, attempts: cur.attempts + 1, last: percent },
     },
   });
 }

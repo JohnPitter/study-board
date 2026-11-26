@@ -267,3 +267,10 @@ fieldset:disabled .ex-crit:hover { border-color: var(--border); }
 .level-head h2 { font-size: 22px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .level-head p { color: var(--muted); font-size: 14.5px; max-width: 70ch; }
 .level-count { box-shadow: none; font-size: 11.5px; }
+
+/* ---- Segurança de layout: grades de uma coluna presas à largura do pai ---- */
+.ex-context, .ex-write, .ex-panel, .ex-ref-text, .ex-rubric, .ex-crit-list, .sc-trail, .sc-node, .sc-text,
+.ex-review, .ex-review-crit, .level-section, .level-head {
+  grid-template-columns: minmax(0, 1fr);
+}
+.sc-trail-text, .ex-crit-text, .ex-review-crit li > span, .ex-review-ending, .sc-text { overflow-wrap: anywhere; }

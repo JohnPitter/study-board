@@ -10,7 +10,7 @@ import { setTheme, useProgress, type Theme } from '../lib/progress';
 import { navigate, type Route } from '../lib/router';
 import { foldText } from '../lib/text';
 import {
-  disciplineTotals, isChallengeUnlocked, isLessonUnlocked, phaseLessonsDone, phaseState, type PhaseState,
+  disciplineTotals, isLessonUnlocked, phaseLessonsDone, phaseState, type PhaseState,
 } from '../lib/unlock';
 import { getIcon } from './icons';
 
@@ -106,18 +106,9 @@ export function useSidebarCollapsed(): boolean {
 /** Largura a partir da qual a árvore do curso fica fixa ao lado (abaixo vira gaveta). */
 export const DOCK_QUERY = '(min-width: 1200px)';
 
-/** Destino da aba "Desafios": o primeiro desafio liberado e ainda não vencido. */
-function challengeTarget(p: ReturnType<typeof useProgress>): string {
-  const phases = allPhases().filter((r) => isReady(r.phase) && r.phase.challenge);
-  const open = phases.find((r) => isChallengeUnlocked(p, r.phase.id) && !p.challenges[r.phase.id]?.passed);
-  const any = open ?? phases.find((r) => isChallengeUnlocked(p, r.phase.id)) ?? phases[0];
-  return any ? `#/c/${any.phase.id}` : '#/progresso';
-}
-
 export function TopBar({ route, theme }: { route: Route; theme: Theme }) {
   const { openMenu, openSearch } = useUi();
-  const p = useProgress();
-  const tab = route.name === 'progress' ? 'progress' : route.name === 'challenge' ? 'challenges' : 'learn';
+  const tab = route.name === 'progress' ? 'progress' : route.name === 'challenge' || route.name === 'challenges' ? 'challenges' : 'learn';
   const onMenu = () => {
     if (route.name === 'lesson' && window.matchMedia?.(DOCK_QUERY).matches) toggleSidebar();
     else openMenu();
@@ -138,7 +129,7 @@ export function TopBar({ route, theme }: { route: Route; theme: Theme }) {
           <a className={`tab${tab === 'learn' ? ' is-active' : ''}`} href="#/" aria-current={tab === 'learn' ? 'page' : undefined}>
             <GraduationCap aria-hidden="true" />Aprender
           </a>
-          <a className={`tab${tab === 'challenges' ? ' is-active' : ''}`} href={challengeTarget(p)} aria-current={tab === 'challenges' ? 'page' : undefined}>
+          <a className={`tab${tab === 'challenges' ? ' is-active' : ''}`} href="#/desafios" aria-current={tab === 'challenges' ? 'page' : undefined}>
             <Swords aria-hidden="true" />Desafios
           </a>
           <a className={`tab${tab === 'progress' ? ' is-active' : ''}`} href="#/progresso" aria-current={tab === 'progress' ? 'page' : undefined}>
@@ -380,6 +371,12 @@ export function Drawer({ open, onClose, route }: { open: boolean; onClose: () =>
               </div>
             );
           })}
+          <div className="tree-disc">
+            <a className="tree-disc-head" href="#/desafios" aria-current={route.name === 'challenges' ? 'page' : undefined}>
+              <span className="tree-disc-icon tone-ink"><Swords aria-hidden="true" /></span>
+              <span className="tree-disc-title">Desafios</span>
+            </a>
+          </div>
           <div className="tree-disc">
             <a className="tree-disc-head" href="#/progresso">
               <span className="tree-disc-icon tone-ink"><MapIcon aria-hidden="true" /></span>

@@ -1,48 +1,47 @@
 /**
- * Registro central do conteúdo. NÃO edite para adicionar lições: cada fase vive
- * no seu próprio arquivo `src/content/<disciplina>/fN.ts`.
+ * Catálogo LEVE do conteúdo para o app: ids, títulos, fases, lições e contagens,
+ * vindos do manifesto gerado (`manifest.generated.ts`). O conteúdo pesado de cada
+ * trilha é carregado sob demanda por `./loader.ts`.
+ *
+ * NÃO edite para adicionar lições: cada fase vive em `src/content/<disciplina>/fN.ts`
+ * e o manifesto é regenerado por `npm run manifest` (roda sozinho em dev/build/check).
+ * Scripts que precisam do conteúdo completo e síncrono usam `./full.ts`.
  */
-import type { Challenge, Discipline, DisciplineLevel, Lesson, Phase } from './types';
-import { discipline as pensamento } from './pensamento';
-import { discipline as algoritmos } from './algoritmos';
-import { discipline as systemDesign } from './system-design';
-import { discipline as solucaoProblemas } from './solucao-problemas';
-import { discipline as arquitetura } from './arquitetura';
-import { discipline as lideranca } from './lideranca';
-import { discipline as jogoDeCintura } from './jogo-de-cintura';
+import type { DisciplineLevel } from './types';
+import { manifest } from './manifest.generated';
+import { DEFAULT_PASS_PERCENT, toMeta, type ChallengeMeta, type DisciplineMeta, type LessonMeta, type PhaseMeta } from './meta';
 import { devDiscipline } from '../dev/fixture';
-import { validateContent } from './validate';
+
+export { DEFAULT_PASS_PERCENT };
+export type { ChallengeMeta, DisciplineMeta, LessonMeta, PhaseMeta };
 
 /** Disciplinas na ordem recomendada da jornada. */
-export const disciplines: Discipline[] = [
-  pensamento,
-  algoritmos,
-  systemDesign,
-  solucaoProblemas,
-  arquitetura,
-  lideranca,
-  jogoDeCintura,
+export const disciplines: DisciplineMeta[] = manifest;
+
+/** Seções do mapa (e da página de desafios), na ordem da jornada. Nível sem trilhas não aparece. */
+export const LEVELS: { level: DisciplineLevel; title: string; description: string }[] = [
+  { level: 'base', title: 'Base', description: 'Os fundamentos técnicos: pensar como programador, algoritmos, desenho de sistemas e solução de problemas em produção.' },
+  { level: 'senior', title: 'Sênior', description: 'Autonomia técnica de ponta a ponta.' },
+  { level: 'staff', title: 'Staff e Principal', description: 'Decisões que atravessam times e anos: arquitetura, estratégia, escrita técnica e liderança sem cargo.' },
+  { level: 'transversal', title: 'Transversal — para todos os níveis', description: 'Criatividade, improviso responsável e conversas difíceis: o que faz diferença em qualquer fase da carreira.' },
 ];
 
-/** Nível da trilha (padrão `'base'` quando o `index.ts` da disciplina não define). */
-export function levelOf(d: Discipline): DisciplineLevel {
-  return d.level ?? 'base';
+/** Nível da trilha. */
+export function levelOf(d: DisciplineMeta): DisciplineLevel {
+  return d.level;
 }
 
-/** Nota mínima padrão de um desafio (%). */
-export const DEFAULT_PASS_PERCENT = 70;
-
 export type LessonRef = {
-  discipline: Discipline;
-  phase: Phase;
-  lesson: Lesson;
+  discipline: DisciplineMeta;
+  phase: PhaseMeta;
+  lesson: LessonMeta;
   /** Índice da lição dentro da fase. */
   index: number;
 };
 
 export type PhaseRef = {
-  discipline: Discipline;
-  phase: Phase;
+  discipline: DisciplineMeta;
+  phase: PhaseMeta;
   /** Índice da fase dentro da disciplina. */
   index: number;
   /** Número exibido ("Fase 2"). */
@@ -51,8 +50,10 @@ export type PhaseRef = {
 
 const lessonIndex = new Map<string, LessonRef>();
 const phaseIndex = new Map<string, PhaseRef>();
+const disciplineIndex = new Map<string, DisciplineMeta>();
 
-function indexDiscipline(discipline: Discipline) {
+function indexDiscipline(discipline: DisciplineMeta) {
+  disciplineIndex.set(discipline.id, discipline);
   discipline.phases.forEach((phase, pi) => {
     phaseIndex.set(phase.id, { discipline, phase, index: pi, number: pi + 1 });
     if (!isReady(phase)) return;
@@ -66,15 +67,22 @@ for (const discipline of disciplines) indexDiscipline(discipline);
 
 // Só em `npm run dev`: disciplina de teste FORA de `disciplines` (não aparece no mapa,
 // nos totais nem no validador), acessível por `#/c/dev-f1` e `#/l/dev-exercicios/1`.
-if (import.meta.env?.DEV) indexDiscipline(devDiscipline);
+// Em produção o bloco some (e o import do fixture com ele).
+if (import.meta.env?.DEV) indexDiscipline(toMeta(devDiscipline));
 
 /** A fase está liberada editorialmente (não é "em breve")? */
-export function isReady(phase: Phase): boolean {
+export function isReady(phase: { status?: string }): boolean {
   return (phase.status ?? 'pronto') === 'pronto';
 }
 
-export function getDiscipline(id: string): Discipline | undefined {
+/** Disciplina do mapa (não inclui o fixture de dev). */
+export function getDiscipline(id: string): DisciplineMeta | undefined {
   return disciplines.find((d) => d.id === id);
+}
+
+/** Qualquer disciplina indexada (inclui o fixture de dev em `npm run dev`). */
+export function getDisciplineMeta(id: string): DisciplineMeta | undefined {
+  return disciplineIndex.get(id);
 }
 
 export function getPhase(id: string): PhaseRef | undefined {
@@ -96,35 +104,40 @@ export function allPhases(): PhaseRef[] {
 }
 
 /** Próxima lição na mesma fase, se existir. */
-export function nextLessonInPhase(lessonId: string): Lesson | undefined {
+export function nextLessonInPhase(lessonId: string): LessonMeta | undefined {
   const ref = getLesson(lessonId);
   if (!ref) return undefined;
   return ref.phase.lessons[ref.index + 1];
 }
 
+/** Lição seguinte na jornada inteira (atravessa fases e trilhas). */
+export function nextLessonInJourney(lessonId: string): LessonRef | undefined {
+  const all = allLessons();
+  const i = all.findIndex((r) => r.lesson.id === lessonId);
+  return i >= 0 ? all[i + 1] : undefined;
+}
+
 /** Próxima fase PRONTA da mesma disciplina (pula "em breve"). */
-export function nextReadyPhase(phaseId: string): Phase | undefined {
+export function nextReadyPhase(phaseId: string): PhaseMeta | undefined {
   const ref = getPhase(phaseId);
   if (!ref) return undefined;
   return ref.discipline.phases.slice(ref.index + 1).find(isReady);
 }
 
 /** Fase imediatamente seguinte (pronta ou não). */
-export function nextPhase(phaseId: string): Phase | undefined {
+export function nextPhase(phaseId: string): PhaseMeta | undefined {
   const ref = getPhase(phaseId);
   if (!ref) return undefined;
   return ref.discipline.phases[ref.index + 1];
 }
 
-export function passPercentOf(challenge: Challenge | undefined): number {
+export function passPercentOf(challenge: { passPercent?: number } | undefined): number {
   return challenge?.passPercent ?? DEFAULT_PASS_PERCENT;
 }
 
-// Validação em desenvolvimento (no Node/tsx `import.meta.env` não existe).
-if (import.meta.env?.DEV) {
-  const issues = validateContent(disciplines);
-  const errors = issues.filter((i) => i.level === 'error');
-  if (errors.length) {
-    console.error(`[study-board] ${errors.length} erro(s) de conteúdo:\n` + errors.map((e) => `- ${e.where}: ${e.message}`).join('\n'));
-  }
+/** Desafios de fase (fases prontas com desafio), na ordem da jornada. Não inclui o fixture. */
+export function allChallenges(): (PhaseRef & { challenge: ChallengeMeta })[] {
+  return allPhases().flatMap((r) =>
+    r.phase.challenge && isReady(r.phase) && disciplines.includes(r.discipline) ? [{ ...r, challenge: r.phase.challenge }] : [],
+  );
 }

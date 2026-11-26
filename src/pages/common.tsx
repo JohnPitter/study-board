@@ -1,9 +1,9 @@
 import { ChevronRight, Compass, Lock, LockOpen, Clock } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { getPhase } from '../content';
+import { getPhase, type DisciplineMeta, type PhaseMeta } from '../content';
 import { useProgress } from '../lib/progress';
 import { isChallengeUnlocked, isPhaseUnlocked, lockReason } from '../lib/unlock';
-import type { Discipline, Phase, StepKind } from '../content/types';
+import type { StepKind } from '../content/types';
 
 export const KIND_META: Record<StepKind, { label: string; tone: string }> = {
   conceito: { label: 'Conceito', tone: 'tone-violet' },
@@ -13,7 +13,7 @@ export const KIND_META: Record<StepKind, { label: string; tone: string }> = {
   resumo: { label: 'Resumo', tone: 'tone-ink' },
 };
 
-export function Crumbs({ discipline, phase, extra }: { discipline: Discipline; phase?: Phase; extra?: string }) {
+export function Crumbs({ discipline, phase, extra }: { discipline: DisciplineMeta; phase?: PhaseMeta; extra?: string }) {
   const n = phase ? discipline.phases.indexOf(phase) + 1 : 0;
   return (
     <nav className="crumbs" aria-label="Você está em">

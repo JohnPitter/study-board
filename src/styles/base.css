@@ -56,8 +56,8 @@ pre {
   border: 1px solid var(--border);
   color: var(--text);
   overflow-wrap: anywhere;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
+  /* Sem `box-decoration-break: clone`: o padding/borda clonados no fim da linha não
+     entram na conta da quebra e o fragmento passava ~6px da borda do card. */
 }
 
 strong { font-weight: 700; color: var(--text); }
