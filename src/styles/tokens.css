@@ -1,0 +1,164 @@
+/*
+ * Tokens. Paleta bruta de cada tema -> tokens semânticos usados pelos componentes.
+ * Componentes só devem usar os tokens semânticos (--bg, --surface, --text, --accent...).
+ */
+:root {
+  color-scheme: light;
+
+  /* ---- Tipografia ---- */
+  --font-sans: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --radius-pill: 999px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --dur: 320ms;
+
+  /* ---- Superfícies (tema papel) ---- */
+  --bg: #f4ebe0;
+  --bg-2: #f7efe4;
+  --surface: #f8f0e6;
+  --surface-2: #f6eee3;
+  --surface-raised: #f9f2e8;
+  --surface-sunk: #efe5d7;
+  --stage-bg: #f7efe4;
+  --grid-line: #e2d8ca;
+  --grid-dot: #d6cbbb;
+  --topbar-bg: #f4ebe0e6;
+  --overlay: #2a211a59;
+
+  --border: #ddd3c5;
+  --border-soft: #e6ddd0;
+  --border-strong: #c6bbac;
+  --edge: #46413b;
+
+  --text: #1d1b18;
+  --text-2: #34302b;
+  --muted: #6f6961;
+  --faint: #8b847a;
+
+  /* ---- Ação ---- */
+  --accent: #b2d491;
+  --accent-hover: #a6cc82;
+  --accent-text: #1d1b18;
+  --accent-border: #46413b;
+  --accent-shadow: 1.5px 2.5px 0 #1d1b18;
+  --pop: 1.5px 2.5px 0 #1d1b18;
+  --pop-sm: 1px 1.5px 0 #1d1b18;
+  --card-shadow: inset 0 1px 0 #ffffffa6, 0 1px 0 #503c230f, 0 10px 22px -16px #503c2359;
+  --focus: #d6624b;
+
+  /* ---- Estados ---- */
+  --success: #7fc278;
+  --success-mid: #cfe3b2;
+  --success-soft: #e8efd9;
+  --success-ink: #2f5a22;
+  --danger: #d6624b;
+  --danger-soft: #fae0d6;
+  --danger-ink: #7c2717;
+  --warn: #d0683a;
+  --warn-soft: #fcdcbd;
+  --warn-ink: #7a3a12;
+  --info: #8c70c2;
+  --info-soft: #e7ddf5;
+  --info-ink: #4b3a6e;
+  --highlight: #e2705a;
+
+  /* ---- Tons (disciplinas, séries, tags) ---- */
+  --green-bg: #e8efd9;  --green-fg: #7fc278;  --green-ink: #2f5a22;  --green-mid: #cfe3b2;
+  --coral-bg: #fae0d6;  --coral-fg: #e2705a;  --coral-ink: #7c2717;  --coral-mid: #f3bfac;
+  --violet-bg: #ebe3f1; --violet-fg: #9a7fcb; --violet-ink: #4b3a6e; --violet-mid: #e7ddf5;
+  --orange-bg: #fcdcbd; --orange-fg: #e0924c; --orange-ink: #7a3a12; --orange-mid: #f8cba0;
+  --ink-bg: #e6ddd0;    --ink-fg: #46413b;    --ink-ink: #1d1b18;    --ink-mid: #d6cbbb;
+
+  /* ---- Código ---- */
+  --code-bg: #2d2e32;
+  --code-fg: #e9e6e0;
+  --code-kw: #f08a6d;
+  --code-str: #e6c477;
+  --code-type: #93cfc6;
+  --code-num: #c9b2ef;
+  --code-comment: #8f8b84;
+  --code-line: #3a3b40;
+  --code-hl: #f08a6d26;
+  --code-gutter: #77746e;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #0b0c0e;
+  --bg-2: #111215;
+  --surface: #141518;
+  --surface-2: #1a1b1f;
+  --surface-raised: #1a1b1f;
+  --surface-sunk: #24262b;
+  --stage-bg: #0f1012;
+  --grid-line: #212327;
+  --grid-dot: #2a2c31;
+  --topbar-bg: #0b0c0ee6;
+  --overlay: #000000a6;
+
+  --border: #26282d;
+  --border-soft: #1f2125;
+  --border-strong: #383b42;
+  --edge: #4b4e56;
+
+  --text: #f2f0eb;
+  --text-2: #c8c5bf;
+  --muted: #908d87;
+  --faint: #6f6c67;
+
+  --accent: #e8694e;
+  --accent-hover: #f07a5f;
+  --accent-text: #ffffff;
+  --accent-border: #e8694e;
+  --accent-shadow: 0 6px 16px -6px #e8694e80;
+  --pop: 1.5px 2.5px 0 #000000;
+  --pop-sm: 1px 1.5px 0 #000000;
+  --card-shadow: 0 1px 0 #ffffff09 inset, 0 10px 24px -14px #000000b3;
+  --focus: #f07a5f;
+
+  --success: #7fc278;
+  --success-mid: #2c4228;
+  --success-soft: #18241a;
+  --success-ink: #b7dea0;
+  --danger: #f07a5f;
+  --danger-soft: #4c2219;
+  --danger-ink: #f6ab98;
+  --warn: #e59a5a;
+  --warn-soft: #3a2614;
+  --warn-ink: #f3c597;
+  --info: #a58bdb;
+  --info-soft: #2a2238;
+  --info-ink: #d4c3f3;
+  --highlight: #e8694e;
+
+  --green-bg: #18241a;  --green-fg: #7fc278;  --green-ink: #b7dea0;  --green-mid: #2c4228;
+  --coral-bg: #271612;  --coral-fg: #e8694e;  --coral-ink: #f6ab98;  --coral-mid: #4c2219;
+  --violet-bg: #211b2c; --violet-fg: #a58bdb; --violet-ink: #d4c3f3; --violet-mid: #362b4a;
+  --orange-bg: #2a1d10; --orange-fg: #e59a5a; --orange-ink: #f3c597; --orange-mid: #4a3018;
+  --ink-bg: #24262b;    --ink-fg: #c8c5bf;    --ink-ink: #f2f0eb;    --ink-mid: #383b42;
+
+  --code-bg: #101114;
+  --code-fg: #e9e6e0;
+  --code-kw: #f08a6d;
+  --code-str: #e6c477;
+  --code-type: #93cfc6;
+  --code-num: #c9b2ef;
+  --code-comment: #77746e;
+  --code-line: #1d1f23;
+  --code-hl: #f08a6d1f;
+  --code-gutter: #5d5b57;
+}
+
+/* Classes de tom: definem --t-bg / --t-fg / --t-ink / --t-mid para o componente. */
+.tone-green  { --t-bg: var(--green-bg);  --t-fg: var(--green-fg);  --t-ink: var(--green-ink);  --t-mid: var(--green-mid); }
+.tone-coral  { --t-bg: var(--coral-bg);  --t-fg: var(--coral-fg);  --t-ink: var(--coral-ink);  --t-mid: var(--coral-mid); }
+.tone-violet { --t-bg: var(--violet-bg); --t-fg: var(--violet-fg); --t-ink: var(--violet-ink); --t-mid: var(--violet-mid); }
+.tone-orange { --t-bg: var(--orange-bg); --t-fg: var(--orange-fg); --t-ink: var(--orange-ink); --t-mid: var(--orange-mid); }
+.tone-ink    { --t-bg: var(--ink-bg);    --t-fg: var(--ink-fg);    --t-ink: var(--ink-ink);    --t-mid: var(--ink-mid); }
+.tone-ok     { --t-bg: var(--success-soft); --t-fg: var(--success); --t-ink: var(--success-ink); --t-mid: var(--success-mid); }
+.tone-warn   { --t-bg: var(--warn-soft);    --t-fg: var(--warn);    --t-ink: var(--warn-ink);    --t-mid: var(--warn-soft); }
+.tone-bad    { --t-bg: var(--danger-soft);  --t-fg: var(--danger);  --t-ink: var(--danger-ink);  --t-mid: var(--danger-soft); }
+.tone-info   { --t-bg: var(--info-soft);    --t-fg: var(--info);    --t-ink: var(--info-ink);    --t-mid: var(--info-soft); }

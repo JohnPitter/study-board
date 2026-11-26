@@ -1,0 +1,83 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRoute } from './lib/router';
+import { ChallengePage } from './pages/ChallengePage';
+import { NotFound } from './pages/common';
+import { DisciplinePage } from './pages/DisciplinePage';
+import { GalleryPage } from './pages/GalleryPage';
+import { LessonPage } from './pages/LessonPage';
+import { MapPage } from './pages/MapPage';
+import { ProgressPage } from './pages/ProgressPage';
+import { Drawer, SearchDialog, TopBar, UiContext, useTheme } from './ui/shell';
+
+export function App() {
+  const route = useRoute();
+  const theme = useTheme();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  const openSearch = useCallback(() => {
+    setMenuOpen(false);
+    setSearchOpen(true);
+  }, []);
+  const openMenu = useCallback(() => setMenuOpen(true), []);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const closeSearch = useCallback(() => setSearchOpen(false), []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((o) => !o);
+        setMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Rola para o topo ao trocar de tela (não a cada passo da mesma lição).
+  const screenKey = route.name === 'lesson' ? `l:${route.id}` : JSON.stringify(route);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [screenKey]);
+
+  useEffect(() => {
+    const titles: Record<string, string> = {
+      map: 'Jornada',
+      progress: 'Progresso',
+      gallery: 'Galeria',
+      lesson: 'Lição',
+      challenge: 'Desafio',
+      discipline: 'Disciplina',
+    };
+    const t = titles[route.name];
+    document.title = t ? `${t} · Study Board` : 'Study Board';
+  }, [route.name]);
+
+  const ui = useMemo(() => ({ openSearch, openMenu, overlayOpen: menuOpen || searchOpen }), [openSearch, openMenu, menuOpen, searchOpen]);
+
+  let page;
+  switch (route.name) {
+    case 'map': page = <MapPage />; break;
+    case 'discipline': page = <DisciplinePage id={route.id} />; break;
+    case 'lesson': page = <LessonPage id={route.id} step={route.step} />; break;
+    case 'challenge': page = <ChallengePage id={route.id} />; break;
+    case 'progress': page = <ProgressPage />; break;
+    case 'gallery': page = <GalleryPage />; break;
+    default: page = <NotFound />;
+  }
+
+  return (
+    <UiContext.Provider value={ui}>
+      <a className="skip-link" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>
+        Pular para o conteúdo
+      </a>
+      <TopBar route={route} theme={theme} />
+      <Drawer open={menuOpen} onClose={closeMenu} route={route} />
+      {searchOpen && <SearchDialog onClose={closeSearch} />}
+      <main id="main" className="page" tabIndex={-1}>
+        {page}
+      </main>
+    </UiContext.Provider>
+  );
+}
