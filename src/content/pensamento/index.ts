@@ -10,5 +10,6 @@ export const discipline: Discipline = {
   tagline: 'Aprenda a transformar problemas do dia a dia em passos que um computador entende.',
   color: 'green',
   icon: 'brain',
+  level: 'base',
   phases: [f1, f2, f3, f4],
 };

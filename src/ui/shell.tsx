@@ -1,13 +1,17 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import {
-  BookOpen, Check, ChevronRight, Circle, CircleDot, Clock, CornerDownLeft, Flag, Lock, Map as MapIcon, Menu, Moon,
-  Search, Sun, Trophy, X,
+  createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
+import {
+  BookOpen, ChartNoAxesColumn, Check, ChevronRight, Circle, CircleDot, Clock, CornerDownLeft, FileText, Flag, Folder, FolderOpen,
+  GraduationCap, Lock, Map as MapIcon, Menu, Moon, Search, Sun, Swords, Trophy, X,
 } from 'lucide-react';
 import { allLessons, allPhases, disciplines, isReady } from '../content';
 import { setTheme, useProgress, type Theme } from '../lib/progress';
 import { navigate, type Route } from '../lib/router';
 import { foldText } from '../lib/text';
-import { disciplineTotals, isLessonUnlocked, phaseLessonsDone, phaseState, type PhaseState } from '../lib/unlock';
+import {
+  disciplineTotals, isChallengeUnlocked, isLessonUnlocked, phaseLessonsDone, phaseState, type PhaseState,
+} from '../lib/unlock';
 import { getIcon } from './icons';
 
 /* ------------------------------------------------------------------ */
@@ -66,25 +70,82 @@ export function PhaseDotContent({ state, number }: { state: PhaseState; number: 
 /* Barra superior                                                      */
 /* ------------------------------------------------------------------ */
 
+/* ---- Árvore lateral recolhível (estado do desktop, separado do menu-gaveta) ---- */
+
+const SIDEBAR_KEY = 'study-board:ui-sidebar';
+let sidebarCollapsed = (() => {
+  try {
+    return localStorage.getItem(SIDEBAR_KEY) === 'collapsed';
+  } catch {
+    return false;
+  }
+})();
+const sidebarListeners = new Set<() => void>();
+
+export function toggleSidebar() {
+  sidebarCollapsed = !sidebarCollapsed;
+  try {
+    localStorage.setItem(SIDEBAR_KEY, sidebarCollapsed ? 'collapsed' : 'open');
+  } catch {
+    /* sem armazenamento: só nesta sessão */
+  }
+  sidebarListeners.forEach((l) => l());
+}
+
+export function useSidebarCollapsed(): boolean {
+  return useSyncExternalStore(
+    (cb) => {
+      sidebarListeners.add(cb);
+      return () => sidebarListeners.delete(cb);
+    },
+    () => sidebarCollapsed,
+    () => false,
+  );
+}
+
+/** Largura a partir da qual a árvore do curso fica fixa ao lado (abaixo vira gaveta). */
+export const DOCK_QUERY = '(min-width: 1200px)';
+
+/** Destino da aba "Desafios": o primeiro desafio liberado e ainda não vencido. */
+function challengeTarget(p: ReturnType<typeof useProgress>): string {
+  const phases = allPhases().filter((r) => isReady(r.phase) && r.phase.challenge);
+  const open = phases.find((r) => isChallengeUnlocked(p, r.phase.id) && !p.challenges[r.phase.id]?.passed);
+  const any = open ?? phases.find((r) => isChallengeUnlocked(p, r.phase.id)) ?? phases[0];
+  return any ? `#/c/${any.phase.id}` : '#/progresso';
+}
+
 export function TopBar({ route, theme }: { route: Route; theme: Theme }) {
   const { openMenu, openSearch } = useUi();
-  const tab = route.name === 'progress' ? 'progress' : route.name === 'map' ? 'map' : 'study';
+  const p = useProgress();
+  const tab = route.name === 'progress' ? 'progress' : route.name === 'challenge' ? 'challenges' : 'learn';
+  const onMenu = () => {
+    if (route.name === 'lesson' && window.matchMedia?.(DOCK_QUERY).matches) toggleSidebar();
+    else openMenu();
+  };
   return (
     <header className="topbar">
       <div className="topbar-inner">
-        <button type="button" className="icon-btn" onClick={openMenu} aria-label="Abrir menu de disciplinas">
-          <Menu />
-        </button>
-        <a className="brand" href="#/" aria-label="Study Board — início">
-          <span className="brand-mark" aria-hidden="true"><BookOpen /></span>
-          <span className="brand-text">study<b>_</b>board</span>
-        </a>
+        <div className="topbar-left">
+          <button type="button" className="icon-btn" onClick={onMenu} aria-label="Mostrar ou esconder a árvore do curso">
+            <Menu />
+          </button>
+          <a className="brand" href="#/" aria-label="Study Board — início">
+            <span className="brand-mark" aria-hidden="true"><BookOpen /></span>
+            <span className="brand-text">study<b>_</b>board</span>
+          </a>
+        </div>
         <nav className="tabs" aria-label="Seções">
-          <a className={`tab${tab === 'map' ? ' is-active' : ''}`} href="#/" aria-current={tab === 'map' ? 'page' : undefined}>Jornada</a>
-          <a className={`tab${tab === 'study' ? ' is-active' : ''}`} href={`#/d/${disciplines[0].id}`} aria-current={tab === 'study' ? 'page' : undefined}>Disciplinas</a>
-          <a className={`tab${tab === 'progress' ? ' is-active' : ''}`} href="#/progresso" aria-current={tab === 'progress' ? 'page' : undefined}>Progresso</a>
+          <a className={`tab${tab === 'learn' ? ' is-active' : ''}`} href="#/" aria-current={tab === 'learn' ? 'page' : undefined}>
+            <GraduationCap aria-hidden="true" />Aprender
+          </a>
+          <a className={`tab${tab === 'challenges' ? ' is-active' : ''}`} href={challengeTarget(p)} aria-current={tab === 'challenges' ? 'page' : undefined}>
+            <Swords aria-hidden="true" />Desafios
+          </a>
+          <a className={`tab${tab === 'progress' ? ' is-active' : ''}`} href="#/progresso" aria-current={tab === 'progress' ? 'page' : undefined}>
+            <ChartNoAxesColumn aria-hidden="true" />Progresso
+          </a>
         </nav>
-        <span className="topbar-spacer" />
+        <div className="topbar-right">
         <button type="button" className="search-btn" onClick={openSearch} aria-label="Buscar lições e fases (Ctrl+K)">
           <Search aria-hidden="true" />
           <span className="grow">Buscar lição…</span>
@@ -99,8 +160,128 @@ export function TopBar({ route, theme }: { route: Route; theme: Theme }) {
         >
           {theme === 'dark' ? <Sun /> : <Moon />}
         </button>
+        </div>
       </div>
     </header>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Árvore do curso (coluna esquerda da lição)                          */
+/* ------------------------------------------------------------------ */
+
+export function CourseTree({ currentLesson }: { currentLesson: string }) {
+  const p = useProgress();
+  const cur = allLessons().find((r) => r.lesson.id === currentLesson);
+  const [openD, setOpenD] = useState<Set<string>>(() => new Set(cur ? [cur.discipline.id] : []));
+  const [openP, setOpenP] = useState<Set<string>>(() => new Set(cur ? [cur.phase.id] : []));
+  const navRef = useRef<HTMLElement>(null);
+
+  // Ao trocar de lição, abre o caminho até ela.
+  useEffect(() => {
+    if (!cur) return;
+    setOpenD((s) => (s.has(cur.discipline.id) ? s : new Set(s).add(cur.discipline.id)));
+    setOpenP((s) => (s.has(cur.phase.id) ? s : new Set(s).add(cur.phase.id)));
+  }, [cur?.discipline.id, cur?.phase.id]);
+  useEffect(() => {
+    navRef.current?.querySelector('.is-current')?.scrollIntoView({ block: 'nearest' });
+  }, [currentLesson]);
+
+  const toggle = (set: Set<string>, id: string) => {
+    const n = new Set(set);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    return n;
+  };
+  const all = allLessons();
+  const doneCount = all.filter((r) => p.lessons[r.lesson.id]?.done).length;
+
+  return (
+    <aside className="course" aria-label="Árvore do curso">
+      <div className="course-head">
+        <FolderOpen aria-hidden="true" />
+        <span className="grow">Curso</span>
+        <span className="count">{all.length} lições</span>
+      </div>
+      <nav className="course-body" ref={navRef}>
+        {disciplines.map((d) => {
+          const Icon = getIcon(d.icon);
+          const isOpen = openD.has(d.id);
+          const t = disciplineTotals(p, d);
+          return (
+            <div key={d.id} className={`course-disc tone-${d.color}${isOpen ? ' is-open' : ''}`}>
+              <button type="button" className="course-row is-disc" onClick={() => setOpenD((s) => toggle(s, d.id))} aria-expanded={isOpen}>
+                <ChevronRight className="chev" aria-hidden="true" />
+                <span className="course-disc-icon"><Icon aria-hidden="true" /></span>
+                <span className="grow">{d.title}</span>
+                <span className="count">{t.percent}%</span>
+              </button>
+              {isOpen && (
+                <ul className="course-phases">
+                  {d.phases.map((ph, i) => {
+                    const st = phaseState(p, ph.id);
+                    const ready = isReady(ph);
+                    const pOpen = openP.has(ph.id) && ready;
+                    const num = String(i + 1).padStart(2, '0');
+                    return (
+                      <li key={ph.id} className={`course-phase is-${st}${pOpen ? ' is-open' : ''}`}>
+                        <button
+                          type="button"
+                          className="course-row is-phase"
+                          onClick={() => ready && setOpenP((s) => toggle(s, ph.id))}
+                          aria-expanded={ready ? pOpen : undefined}
+                          disabled={!ready}
+                        >
+                          <ChevronRight className="chev" aria-hidden="true" />
+                          {pOpen ? <FolderOpen className="folder" aria-hidden="true" /> : <Folder className="folder" aria-hidden="true" />}
+                          <span className="grow">{num}. {ph.title}</span>
+                          <span className="count">{ready ? `${phaseLessonsDone(p, ph)}/${ph.lessons.length}` : 'em breve'}</span>
+                        </button>
+                        {pOpen && (
+                          <ul className="course-lessons">
+                            {ph.lessons.map((l) => {
+                              const done = p.lessons[l.id]?.done;
+                              const locked = !isLessonUnlocked(p, l.id);
+                              const isCur = l.id === currentLesson;
+                              return (
+                                <li key={l.id}>
+                                  <a
+                                    href={`#/l/${l.id}/1`}
+                                    className={`course-lesson${isCur ? ' is-current' : ''}${done ? ' is-done' : ''}${locked ? ' is-locked' : ''}`}
+                                    aria-current={isCur ? 'page' : undefined}
+                                  >
+                                    {done ? <Check aria-hidden="true" /> : locked ? <Lock aria-hidden="true" /> : <FileText aria-hidden="true" />}
+                                    <span>{l.title}</span>
+                                  </a>
+                                </li>
+                              );
+                            })}
+                            {ph.challenge && (
+                              <li>
+                                <a href={`#/c/${ph.id}`} className={`course-lesson is-challenge${p.challenges[ph.id]?.passed ? ' is-done' : ''}`}>
+                                  <Trophy aria-hidden="true" />
+                                  <span>Desafio da fase</span>
+                                </a>
+                              </li>
+                            )}
+                          </ul>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+      </nav>
+      <a className="course-foot" href="#/progresso">
+        <span className="label">Progresso</span>
+        <span className="course-foot-bar" aria-hidden="true"><i style={{ width: `${(doneCount / Math.max(all.length, 1)) * 100}%` }} /></span>
+        <span className="count">{doneCount} / {all.length}</span>
+        <ChevronRight aria-hidden="true" />
+      </a>
+    </aside>
   );
 }
 

@@ -3,6 +3,7 @@
  * tanto no navegador (modo dev) quanto em `npm run validate` (Node/tsx).
  */
 import type { Discipline, Question, Visual } from './types';
+import { passCriteriaOf, scenarioRange } from '../lib/exercises';
 
 export type Issue = { level: 'error' | 'warning'; where: string; message: string };
 
@@ -74,6 +75,94 @@ export function validateContent(disciplines: Discipline[], opts: ValidateOptions
         if (!Number.isInteger(q.answer) || q.answer < 1 || q.answer > n) {
           err(where, `bugline answer ${q.answer} fora de 1..${n}`);
         }
+        break;
+      }
+      case 'aberta': {
+        const n = q.rubric?.length ?? 0;
+        if (n < 3 || n > 6) err(where, `aberta precisa de 3 a 6 critérios na rubric (tem ${n})`);
+        q.rubric?.forEach((r, i) => {
+          if (!r.criterion?.trim()) err(where, `aberta: critério ${i + 1} vazio`);
+        });
+        if (new Set(q.rubric?.map((r) => r.criterion)).size !== n) err(where, 'aberta: critérios repetidos');
+        if (!q.modelAnswer?.length || q.modelAnswer.every((p) => !p.trim())) err(where, 'aberta precisa de modelAnswer');
+        if (q.minChars !== undefined && (!Number.isInteger(q.minChars) || q.minChars < 1)) err(where, 'minChars deve ser inteiro ≥ 1');
+        if (q.passCriteria !== undefined && (!Number.isInteger(q.passCriteria) || q.passCriteria < 1 || q.passCriteria > n)) {
+          err(where, `passCriteria ${q.passCriteria} fora de 1..${n}`);
+        }
+        if (q.passCriteria === undefined && n > 0 && passCriteriaOf(q) > n) err(where, 'passCriteria padrão maior que nº de critérios');
+        break;
+      }
+      case 'cenario': {
+        const ids = Object.keys(q.nodes ?? {});
+        if (!q.nodes?.[q.start]) {
+          err(where, `cenario: start "${q.start}" não existe em nodes`);
+          break;
+        }
+        let structural = false;
+        for (const id of ids) {
+          const nd = q.nodes[id];
+          const nw = `${where} nó ${id}`;
+          if (!nd.text?.length || nd.text.every((t) => !t.trim())) err(nw, 'cenario: nó sem text');
+          if (nd.visual) checkVisual(nw, nd.visual);
+          const hasChoices = !!nd.choices && nd.choices.length > 0;
+          if (hasChoices && nd.ending) {
+            err(nw, 'cenario: nó tem choices E ending (use só um)');
+            structural = true;
+          }
+          if (!hasChoices && !nd.ending) {
+            err(nw, 'cenario: nó sem saída (sem choices nem ending)');
+            structural = true;
+          }
+          if (nd.ending) {
+            if (!nd.ending.title?.trim() || !nd.ending.text?.trim()) err(nw, 'cenario: ending sem title/text');
+            if (!['ok', 'warn', 'bad'].includes(nd.ending.tone)) err(nw, `cenario: ending.tone inválido "${nd.ending.tone}"`);
+          }
+          if (hasChoices) {
+            if (nd.choices!.length === 1) warn(nw, 'cenario: nó de decisão com 1 opção só');
+            if (nd.choices!.length > 4) warn(nw, 'cenario: mais de 4 opções num nó fica cansativo');
+            if (new Set(nd.choices!.map((c) => c.label)).size !== nd.choices!.length) err(nw, 'cenario: opções repetidas');
+            nd.choices!.forEach((c, ci) => {
+              if (!q.nodes[c.next]) {
+                err(nw, `cenario: opção ${ci + 1} aponta para nó inexistente "${c.next}"`);
+                structural = true;
+              }
+              if (!Number.isInteger(c.points) || c.points < 0 || c.points > 3) err(nw, `cenario: opção ${ci + 1} com points ${c.points} (use inteiro 0..3)`);
+              if (!c.feedback?.trim()) err(nw, `cenario: opção ${ci + 1} sem feedback`);
+              if (!c.label?.trim()) err(nw, `cenario: opção ${ci + 1} sem label`);
+            });
+          }
+        }
+        if (structural) break;
+        // Ciclos (DFS a partir de start) e alcançabilidade.
+        const color = new Map<string, 1 | 2>();
+        let cycle = null as string | null;
+        const dfs = (id: string) => {
+          if (cycle) return;
+          color.set(id, 1);
+          for (const c of q.nodes[id].choices ?? []) {
+            const st = color.get(c.next);
+            if (st === 1) { cycle = `${id} → ${c.next}`; return; }
+            if (!st) dfs(c.next);
+          }
+          color.set(id, 2);
+        };
+        dfs(q.start);
+        if (cycle) {
+          err(where, `cenario: ciclo (${cycle}); todo caminho precisa terminar num ending`);
+          break;
+        }
+        const unreachable = ids.filter((id) => !color.has(id));
+        if (unreachable.length) warn(where, `cenario: nós inalcançáveis: ${unreachable.join(', ')}`);
+        if (q.nodes[q.start].ending) err(where, 'cenario: start já é um desfecho (sem decisões)');
+        const endings = [...color.keys()].filter((id) => q.nodes[id].ending);
+        if (endings.length < 2) warn(where, `cenario com ${endings.length} desfecho(s) alcançável(is); recomendado ≥ 2`);
+        const r = scenarioRange(q);
+        if (!Number.isFinite(q.passPoints)) err(where, 'cenario: passPoints não é número');
+        else {
+          if (q.passPoints > r.best) err(where, `cenario: passPoints ${q.passPoints} > melhor pontuação alcançável (${r.best})`);
+          if (q.passPoints <= r.worst) err(where, `cenario: passPoints ${q.passPoints} ≤ pior pontuação alcançável (${r.worst}); errar tudo passaria`);
+        }
+        if (r.maxDecisions < 4 || r.maxDecisions > 7) warn(where, `cenario: caminho mais longo tem ${r.maxDecisions} decisões; recomendado 4–7`);
         break;
       }
       default: {
@@ -174,6 +263,7 @@ export function validateContent(disciplines: Discipline[], opts: ValidateOptions
     if (seenDisc.has(d.id)) err(dw, 'id de disciplina duplicado');
     seenDisc.add(d.id);
     checkIcon(dw, d.icon);
+    if (d.level !== undefined && !['base', 'senior', 'staff', 'transversal'].includes(d.level)) err(dw, `level inválido "${d.level}"`);
     if (d.phases.length === 0) warn(dw, 'disciplina sem fases');
 
     for (const p of d.phases) {
@@ -207,7 +297,7 @@ export function validateContent(disciplines: Discipline[], opts: ValidateOptions
         const prev = seenLesson.get(l.id);
         if (prev) err(lw, `id de lição duplicado (também em ${prev})`);
         seenLesson.set(l.id, p.id);
-        if (!l.id.startsWith(`${d.id}-`) && !/^(sd|sp)-/.test(l.id)) {
+        if (!l.id.startsWith(`${d.id}-`) && !/^(sd|sp|arq|lid|jc)-/.test(l.id)) {
           warn(lw, `id deveria ter o prefixo da disciplina ("${d.id}-...")`);
         }
         if (l.steps.length === 0) err(lw, 'lição sem passos');

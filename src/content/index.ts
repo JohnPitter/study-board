@@ -2,15 +2,32 @@
  * Registro central do conteúdo. NÃO edite para adicionar lições: cada fase vive
  * no seu próprio arquivo `src/content/<disciplina>/fN.ts`.
  */
-import type { Challenge, Discipline, Lesson, Phase } from './types';
+import type { Challenge, Discipline, DisciplineLevel, Lesson, Phase } from './types';
 import { discipline as pensamento } from './pensamento';
 import { discipline as algoritmos } from './algoritmos';
 import { discipline as systemDesign } from './system-design';
 import { discipline as solucaoProblemas } from './solucao-problemas';
+import { discipline as arquitetura } from './arquitetura';
+import { discipline as lideranca } from './lideranca';
+import { discipline as jogoDeCintura } from './jogo-de-cintura';
+import { devDiscipline } from '../dev/fixture';
 import { validateContent } from './validate';
 
 /** Disciplinas na ordem recomendada da jornada. */
-export const disciplines: Discipline[] = [pensamento, algoritmos, systemDesign, solucaoProblemas];
+export const disciplines: Discipline[] = [
+  pensamento,
+  algoritmos,
+  systemDesign,
+  solucaoProblemas,
+  arquitetura,
+  lideranca,
+  jogoDeCintura,
+];
+
+/** Nível da trilha (padrão `'base'` quando o `index.ts` da disciplina não define). */
+export function levelOf(d: Discipline): DisciplineLevel {
+  return d.level ?? 'base';
+}
 
 /** Nota mínima padrão de um desafio (%). */
 export const DEFAULT_PASS_PERCENT = 70;
@@ -35,7 +52,7 @@ export type PhaseRef = {
 const lessonIndex = new Map<string, LessonRef>();
 const phaseIndex = new Map<string, PhaseRef>();
 
-for (const discipline of disciplines) {
+function indexDiscipline(discipline: Discipline) {
   discipline.phases.forEach((phase, pi) => {
     phaseIndex.set(phase.id, { discipline, phase, index: pi, number: pi + 1 });
     if (!isReady(phase)) return;
@@ -44,6 +61,12 @@ for (const discipline of disciplines) {
     });
   });
 }
+
+for (const discipline of disciplines) indexDiscipline(discipline);
+
+// Só em `npm run dev`: disciplina de teste FORA de `disciplines` (não aparece no mapa,
+// nos totais nem no validador), acessível por `#/c/dev-f1` e `#/l/dev-exercicios/1`.
+if (import.meta.env?.DEV) indexDiscipline(devDiscipline);
 
 /** A fase está liberada editorialmente (não é "em breve")? */
 export function isReady(phase: Phase): boolean {

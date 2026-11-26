@@ -8,6 +8,9 @@
   /* ---- Tipografia ---- */
   --font-sans: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
+  /* Fonte dominante da interface: tema papel = mono; tema escuro = Inter. */
+  --font-ui: var(--font-mono);
+  --topbar-h: 58px;
   --radius: 12px;
   --radius-sm: 8px;
   --radius-pill: 999px;
@@ -70,6 +73,10 @@
   --violet-bg: #ebe3f1; --violet-fg: #9a7fcb; --violet-ink: #4b3a6e; --violet-mid: #e7ddf5;
   --orange-bg: #fcdcbd; --orange-fg: #e0924c; --orange-ink: #7a3a12; --orange-mid: #f8cba0;
   --ink-bg: #e6ddd0;    --ink-fg: #46413b;    --ink-ink: #1d1b18;    --ink-mid: #d6cbbb;
+  /* Cores extras de disciplina (blue/rose/teal). */
+  --blue-bg: #dfe8f3;   --blue-fg: #6f98cf;   --blue-ink: #24426b;   --blue-mid: #c3d5ec;
+  --rose-bg: #f6dfe6;   --rose-fg: #d0708f;   --rose-ink: #6e2440;   --rose-mid: #edc1cf;
+  --teal-bg: #d9ede8;   --teal-fg: #4fa696;   --teal-ink: #1c5047;   --teal-mid: #b5dcd3;
 
   /* ---- Código ---- */
   --code-bg: #2d2e32;
@@ -86,6 +93,7 @@
 
 :root[data-theme='dark'] {
   color-scheme: dark;
+  --font-ui: var(--font-sans);
 
   --bg: #0b0c0e;
   --bg-2: #111215;
@@ -139,6 +147,9 @@
   --violet-bg: #211b2c; --violet-fg: #a58bdb; --violet-ink: #d4c3f3; --violet-mid: #362b4a;
   --orange-bg: #2a1d10; --orange-fg: #e59a5a; --orange-ink: #f3c597; --orange-mid: #4a3018;
   --ink-bg: #24262b;    --ink-fg: #c8c5bf;    --ink-ink: #f2f0eb;    --ink-mid: #383b42;
+  --blue-bg: #141c28;   --blue-fg: #7fa6dc;   --blue-ink: #bcd2f0;   --blue-mid: #233249;
+  --rose-bg: #28141b;   --rose-fg: #e07f9d;   --rose-ink: #f2b8ca;   --rose-mid: #48222f;
+  --teal-bg: #10221f;   --teal-fg: #5fbfae;   --teal-ink: #a9e2d7;   --teal-mid: #1e3d37;
 
   --code-bg: #101114;
   --code-fg: #e9e6e0;

@@ -3,6 +3,7 @@
  * JSON corrompido ou com formato errado vira estado vazio, campo a campo.
  */
 import { useSyncExternalStore } from 'react';
+import type { OpenAnswer, ScenarioAnswer } from './text';
 
 export const STORAGE_KEY = 'study-board:v1';
 
@@ -11,19 +12,48 @@ export type Theme = 'light' | 'dark';
 export type LessonProgress = { done: boolean; lastStep: number };
 export type ChallengeProgress = { best: number; passed: boolean; attempts: number };
 
+/** Resposta salva de uma questão `aberta`/`cenario` (texto, critérios marcados, decisões). */
+export type SavedAnswer = { value: OpenAnswer | ScenarioAnswer; correct: boolean; at: number };
+
 export type Progress = {
   lessons: Record<string, LessonProgress>;
   challenges: Record<string, ChallengeProgress>;
+  /**
+   * Respostas de `aberta`/`cenario`, por chave de `answerKey()`
+   * (`desafio:<faseId>:<índice>` ou `licao:<liçãoId>:<passo>`). Campo novo e opcional
+   * no JSON: progresso antigo sem ele continua válido.
+   */
+  answers: Record<string, SavedAnswer>;
   freeMode: boolean;
   /** `undefined` = segue `prefers-color-scheme` (ninguém escolheu ainda). */
   theme?: Theme;
   last?: { lessonId: string; step: number };
 };
 
-const empty = (): Progress => ({ lessons: {}, challenges: {}, freeMode: false });
+const empty = (): Progress => ({ lessons: {}, challenges: {}, answers: {}, freeMode: false });
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+const intArr = (v: unknown): number[] | null =>
+  Array.isArray(v) && v.every((x) => Number.isInteger(x) && x >= 0 && x < 1000) ? (v as number[]).slice(0, 100) : null;
+const MAX_TEXT = 20000;
+
+function sanitizeAnswer(v: unknown): SavedAnswer | null {
+  if (!isObj(v) || !isObj(v.value)) return null;
+  const a = v.value;
+  const meta = { correct: v.correct === true, at: num(v.at) };
+  if (a.type === 'aberta' && typeof a.text === 'string') {
+    const met = intArr(a.met);
+    if (!met) return null;
+    return { value: { type: 'aberta', text: a.text.slice(0, MAX_TEXT), met }, ...meta };
+  }
+  if (a.type === 'cenario' && Array.isArray(a.path) && a.path.every((x) => typeof x === 'string')) {
+    const picks = intArr(a.picks);
+    if (!picks) return null;
+    return { value: { type: 'cenario', path: (a.path as string[]).slice(0, 101), picks, points: num(a.points) }, ...meta };
+  }
+  return null;
+}
 
 /** Converte qualquer coisa num `Progress` válido. */
 export function sanitize(raw: unknown): Progress {
@@ -43,6 +73,12 @@ export function sanitize(raw: unknown): Progress {
           attempts: Math.max(0, Math.floor(num(v.attempts))),
         };
       }
+    }
+  }
+  if (isObj(raw.answers)) {
+    for (const [k, v] of Object.entries(raw.answers)) {
+      const a = sanitizeAnswer(v);
+      if (a) p.answers[k] = a;
     }
   }
   p.freeMode = raw.freeMode === true;
@@ -127,6 +163,16 @@ export function recordChallenge(phaseId: string, ratio: number, passPercent: num
       [phaseId]: { best: Math.max(cur.best, percent), passed: cur.passed || passed, attempts: cur.attempts + 1 },
     },
   });
+}
+
+/** Chave de uma resposta salva: questão `index` do desafio da fase, ou `check` do passo da lição. */
+export function answerKey(scope: 'desafio' | 'licao', id: string, index: number): string {
+  return `${scope}:${id}:${index}`;
+}
+
+/** Salva (substitui) a resposta de uma `aberta`/`cenario`. */
+export function saveAnswer(key: string, value: OpenAnswer | ScenarioAnswer, correct: boolean) {
+  commit({ ...state, answers: { ...state.answers, [key]: { value, correct, at: Date.now() } } });
 }
 
 export function setFreeMode(on: boolean) {

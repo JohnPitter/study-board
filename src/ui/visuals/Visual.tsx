@@ -1,4 +1,5 @@
 import type { Visual } from '../../content/types';
+import '../../styles/iso.css';
 import { ArrayView } from './ArrayView';
 import { ChartView } from './ChartView';
 import { CodeView } from './CodeView';

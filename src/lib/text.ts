@@ -1,4 +1,5 @@
 import type { Question } from '../content/types';
+import { cleanMet, minCharsOf, passCriteriaOf, walkScenario } from './exercises';
 
 /** trim + espaços colapsados + minúsculas. */
 export function normalizeAnswer(s: string): string {
@@ -63,7 +64,18 @@ export type AnswerValue =
   | { type: 'output'; text: string }
   | { type: 'order'; order: number[] }
   | { type: 'numeric'; text: string }
-  | { type: 'bugline'; line: number };
+  | { type: 'bugline'; line: number }
+  /** `met` = índices dos critérios da rubrica que o aluno marcou como atendidos. */
+  | { type: 'aberta'; text: string; met: number[] }
+  /**
+   * `path` = ids dos nós visitados (start → desfecho); `picks` = índice da opção
+   * escolhida em cada nó de decisão (desambigua opções que levam ao mesmo nó);
+   * `points` = soma dos pontos.
+   */
+  | { type: 'cenario'; path: string[]; picks: number[]; points: number };
+
+export type OpenAnswer = Extract<AnswerValue, { type: 'aberta' }>;
+export type ScenarioAnswer = Extract<AnswerValue, { type: 'cenario' }>;
 
 const PLAIN_NUM = /^-?\d+(?:[.,]\d+)?$/;
 
@@ -107,5 +119,17 @@ export function isCorrect(q: Question, a: AnswerValue): boolean {
     }
     case 'bugline':
       return a.type === 'bugline' && a.line === q.answer;
+    case 'aberta':
+      return (
+        a.type === 'aberta' &&
+        a.text.trim().length >= minCharsOf(q) &&
+        cleanMet(q, a.met).length >= passCriteriaOf(q)
+      );
+    case 'cenario': {
+      if (a.type !== 'cenario') return false;
+      // Recalcula a partir das escolhas: não confia em `points` salvo.
+      const w = walkScenario(q, a.picks);
+      return !!w && w.ended && w.points >= q.passPoints;
+    }
   }
 }

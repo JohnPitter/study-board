@@ -12,5 +12,6 @@ export const discipline: Discipline = {
   tagline: 'Investigue, meça e resolva problemas reais de produção com método.',
   color: 'coral',
   icon: 'wrench',
+  level: 'base',
   phases: [f1, f2, f3, f4, f5, f6],
 };

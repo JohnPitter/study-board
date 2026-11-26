@@ -10,7 +10,7 @@
  * - Todo texto em português do Brasil, com acentuação correta.
  * - Ids são slugs em minúsculas, sem acento: `[a-z0-9-]`.
  * - Ids de lição são ÚNICOS NO APP INTEIRO; use o prefixo da disciplina
- *   (`pensamento-...`, `algoritmos-...`, `sd-...`, `sp-...`).
+ *   (`pensamento-...`, `algoritmos-...`, `sd-...`, `sp-...`, `arq-...`, `lid-...`, `jc-...`).
  * - Rode `npm run validate` depois de editar: ele confere ids, gabaritos,
  *   arestas, linhas destacadas e tamanho dos desafios.
  *
@@ -23,7 +23,14 @@
 /* ------------------------------------------------------------------ */
 
 /** Cor de destaque da disciplina (mapeada para tokens do tema). */
-export type DisciplineColor = 'green' | 'coral' | 'violet' | 'orange';
+export type DisciplineColor = 'green' | 'coral' | 'violet' | 'orange' | 'blue' | 'rose' | 'teal';
+
+/**
+ * Nível da trilha na jornada (agrupa as trilhas em seções no mapa):
+ * `'base'` = fundamentos técnicos; `'senior'` = reservado (sem seção enquanto vazio);
+ * `'staff'` = Staff e Principal; `'transversal'` = habilidades para todos os níveis.
+ */
+export type DisciplineLevel = 'base' | 'senior' | 'staff' | 'transversal';
 
 /** Uma disciplina da jornada (ex.: "System Design"). */
 export type Discipline = {
@@ -35,6 +42,8 @@ export type Discipline = {
   tagline: string;
   /** Cor de destaque da trilha no mapa. */
   color: DisciplineColor;
+  /** Nível da trilha (seção do mapa). Padrão: `'base'`. */
+  level?: DisciplineLevel;
   /**
    * Nome de um ícone lucide em kebab-case (ex.: `'brain'`, `'network'`).
    * Precisa existir no catálogo de `src/ui/icons.ts` (o validador avisa);
@@ -116,6 +125,20 @@ export type Step = {
   visual?: Visual;
   /** Mini-pergunta opcional dentro do passo. Não vale nota nem bloqueia o avanço. */
   check?: Question;
+  /**
+   * Chips de métrica no topo do palco (rótulo pequeno + valor), ex.:
+   * `[{ label: 'Consulta DNS', value: '20 ms' }, { label: 'Total', value: '80 ms' }]`.
+   * Opcional: sem ele o palco deriva chips do próprio visual. Use até 4, valores curtos.
+   */
+  metrics?: StepMetric[];
+};
+
+/** Um chip de métrica do palco. */
+export type StepMetric = {
+  /** Rótulo curto (vira caixa-alta). Ex.: `'Conexão'`. */
+  label: string;
+  /** Valor curto. Ex.: `'60 ms'`. */
+  value: string;
 };
 
 /** Desafio de fim de fase. */
@@ -210,6 +233,85 @@ export type BuglineQuestion = QuestionBase & {
   answer: number;
 };
 
+/** Um critério observável da rubrica de uma questão `aberta`. */
+export type RubricCriterion = {
+  /** O que a resposta precisa conter, verificável lendo o texto. Ex.: `'Cita um custo da migração'`. */
+  criterion: string;
+  /** Dica curta opcional mostrada abaixo do critério (o que conta como "atendeu"). */
+  hint?: string;
+};
+
+/**
+ * Resposta escrita com rubrica e autoavaliação. O aluno escreve, depois vê a
+ * resposta de referência e marca quais critérios a resposta DELE atendeu.
+ * Conta como acerto se marcar ≥ `passCriteria`.
+ */
+export type OpenQuestion = QuestionBase & {
+  type: 'aberta';
+  /** Parágrafos de cenário exibidos acima do enunciado (opcional). */
+  context?: string[];
+  /** Trecho de código opcional. */
+  code?: string;
+  /** Texto de exemplo dentro da caixa vazia. */
+  placeholder?: string;
+  /** Mínimo de caracteres (sem espaços nas pontas) para liberar "Responder". Padrão: 80. */
+  minChars?: number;
+  /** 3 a 6 critérios observáveis. */
+  rubric: RubricCriterion[];
+  /** Resposta de referência, em parágrafos. */
+  modelAnswer: string[];
+  /** Nº mínimo de critérios marcados para contar como acerto. Padrão: `ceil(60% dos critérios)`. */
+  passCriteria?: number;
+};
+
+/** Uma opção num nó de decisão do `cenario`. */
+export type ScenarioChoice = {
+  /** Texto da opção (não mostre os pontos aqui). */
+  label: string;
+  /** Id do próximo nó. */
+  next: string;
+  /** Pontos desta decisão: inteiro de 0 (ruim) a 3 (ótima). Só aparece depois da escolha. */
+  points: number;
+  /** Feedback mostrado logo depois da escolha: explique a consequência e o porquê. */
+  feedback: string;
+};
+
+/** Desfecho de um `cenario` (nó final). */
+export type ScenarioEnding = {
+  title: string;
+  text: string;
+  tone: 'ok' | 'warn' | 'bad';
+};
+
+/** Um nó do `cenario`: uma situação com decisões (`choices`) OU um desfecho (`ending`). */
+export type ScenarioNode = {
+  /** Parágrafos da situação/fala. */
+  text: string[];
+  /** Visual opcional (ex.: `metrics`/`logs` evoluindo num incidente). Omitido = repete o do nó anterior. */
+  visual?: Visual;
+  /** Quem fala, ex.: `'Gerente de produto'`. */
+  speaker?: string;
+  /** Decisões possíveis (2 a 4). Ausente apenas em nós de desfecho. */
+  choices?: ScenarioChoice[];
+  /** Presente apenas em nós finais (sem `choices`). */
+  ending?: ScenarioEnding;
+};
+
+/**
+ * Simulação com decisões encadeadas. Começa em `start`, cada escolha leva a
+ * outro nó, e todo caminho termina num nó com `ending`. Sem ciclos.
+ * Conta como acerto se a soma dos pontos das escolhas for ≥ `passPoints`.
+ */
+export type ScenarioQuestion = QuestionBase & {
+  type: 'cenario';
+  /** Id do primeiro nó. (`prompt` é o título/abertura.) */
+  start: string;
+  /** Nós por id (slug curto, único dentro da questão). */
+  nodes: Record<string, ScenarioNode>;
+  /** Pontos mínimos para acerto: > pior pontuação alcançável e ≤ melhor. */
+  passPoints: number;
+};
+
 /** União de todos os tipos de questão. */
 export type Question =
   | McqQuestion
@@ -217,7 +319,9 @@ export type Question =
   | OutputQuestion
   | OrderQuestion
   | NumericQuestion
-  | BuglineQuestion;
+  | BuglineQuestion
+  | OpenQuestion
+  | ScenarioQuestion;
 
 /* ------------------------------------------------------------------ */
 /* Visuais (palco)                                                     */
@@ -246,7 +350,18 @@ export type FlowNode = {
   y: number;
   /** Estilo do nó. Padrão: `'box'`. */
   kind?: FlowNodeKind;
+  /** Segunda linha menor dentro/abaixo do nó (ex.: `'entrada HTTP'`). Opcional. */
+  sublabel?: string;
+  /**
+   * Cor pastel do sólido isométrico. Padrão: depende de `kind`
+   * (service verde, server azul, db lilás, cache amarelo, queue laranja,
+   * client lilás, user azul, box neutro).
+   */
+  color?: IsoColor;
 };
+
+/** Cores pastel dos sólidos do palco isométrico. */
+export type IsoColor = 'orange' | 'blue' | 'yellow' | 'purple' | 'green' | 'neutral';
 
 /** Aresta entre dois nós. */
 export type FlowEdge = {
@@ -254,15 +369,76 @@ export type FlowEdge = {
   from: string;
   /** Id do nó de destino. */
   to: string;
-  /** Rótulo opcional no meio da aresta (curto). */
+  /** Rótulo opcional no meio da aresta (curto; em grafos com peso, o peso). */
   label?: string;
   /** Linha tracejada (ex.: chamada assíncrona, opcional). */
   dashed?: boolean;
+  /** Aresta sem direção: desenhada sem ponta de seta. Também pode ser ligado no visual inteiro. */
+  undirected?: boolean;
+};
+
+/** Tipo de pacote animado: requisição (laranja), resposta (verde) ou evento (amarelo). */
+export type PacketKind = 'req' | 'res' | 'event';
+
+/** Bolinha animada percorrendo uma aresta. */
+export type FlowPacket = {
+  /** Aresta no formato `'from>to'`. */
+  edge: string;
+  /** Rótulo curto exibido como etiqueta junto da aresta. */
+  label?: string;
+  /** Cor antiga por tom (mantida por compatibilidade). `green` vira resposta, `violet` vira evento. */
+  color?: Tone;
+  /** Tipo do pacote (tem prioridade sobre `color`). Padrão: `'req'`. */
+  kind?: PacketKind;
+};
+
+/**
+ * Fronteira tracejada em paralelogramo isométrico em volta de alguns nós,
+ * com rótulo inclinado (ex.: "SERVIÇO DE PEDIDOS — DENTRO").
+ */
+export type FlowGroup = {
+  /** Rótulo da fronteira (curto, vira caixa-alta). */
+  label: string;
+  /** Ids dos nós dentro da fronteira (≥ 1). */
+  nodes: string[];
+  /** Tom da linha tracejada. Padrão: `'ink'`. */
+  tone?: Tone;
+};
+
+/** Etiqueta em pill presa a um nó (ex.: "tabela orders", "o contrato"). */
+export type FlowTag = {
+  /** Id do nó. */
+  node: string;
+  /** Texto curto. */
+  text: string;
+  /** Ícone lucide opcional (kebab-case). */
+  icon?: string;
+  /** Lado do nó onde a etiqueta fica. Padrão: `'right'`. */
+  side?: 'left' | 'right' | 'top' | 'bottom';
+  /** Tom da etiqueta. Padrão: neutro. */
+  tone?: Tone;
+};
+
+/** Card de anotação no palco com título e linhas de código (uma pode ser destacada). */
+export type FlowPanel = {
+  /** Título curto (ex.: `'A promessa'`). */
+  title: string;
+  /** Linhas exibidas em fonte mono (até ~8 linhas, ~44 colunas). */
+  lines: string[];
+  /** Linhas destacadas, 1-based. */
+  highlight?: number[];
+  /** Ícone lucide opcional. Padrão: `braces`. */
+  icon?: string;
+  /** Canto superior esquerdo do card, 0–100 (% do palco). Padrão: `x: 2, y: 3`. */
+  x?: number;
+  y?: number;
 };
 
 /** Diagrama de caixas e setas (arquiteturas, fluxos, máquinas de estado). */
 export type FlowVisual = {
   type: 'flow';
+  /** Título curto opcional exibido no topo do palco. */
+  title?: string;
   nodes: FlowNode[];
   edges: FlowEdge[];
   /** Ids dos nós em destaque. Se houver algum, os outros ficam esmaecidos. */
@@ -270,9 +446,17 @@ export type FlowVisual = {
   /** Arestas em destaque, no formato `'from>to'`. */
   activeEdges?: string[];
   /** Bolinhas animadas percorrendo arestas (`edge` no formato `'from>to'`). */
-  packets?: { edge: string; label?: string; color?: Tone }[];
+  packets?: FlowPacket[];
   /** Selos pequenos presos a um nó (ex.: "500 ms", "cheio"). */
   badges?: { node: string; text: string; tone?: StatusTone }[];
+  /** Grafo sem direção: TODAS as arestas sem ponta de seta (ex.: Kruskal, componentes). */
+  undirected?: boolean;
+  /** Fronteiras tracejadas em volta de grupos de nós. */
+  groups?: FlowGroup[];
+  /** Etiquetas em pill presas a nós. */
+  tags?: FlowTag[];
+  /** Card de anotação no canto do palco. */
+  panel?: FlowPanel;
 };
 
 /** Bloco de código com memória e console opcionais (ótimo para "executar" passo a passo). */
@@ -307,6 +491,8 @@ export type ArrayRow = {
 /** Vetor/array com células, estados e ponteiros (`i`, `j`, `meio`...). */
 export type ArrayVisual = {
   type: 'array';
+  /** Título curto opcional exibido no topo do palco. */
+  title?: string;
   /** Células da fileira principal. Até ~12 para caber no palco. */
   cells: { value: string | number; state?: CellState }[];
   /** Ponteiros da fileira principal (`index` 0-based). */
@@ -402,6 +588,8 @@ export type TableVisual = {
 /** Árvore com layout automático em níveis. Exatamente um nó sem `parent` (a raiz). */
 export type TreeVisual = {
   type: 'tree';
+  /** Título curto opcional exibido no topo do palco. */
+  title?: string;
   nodes: {
     id: string;
     /** Rótulo curto (até ~10 caracteres). */

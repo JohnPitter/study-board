@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, CircleCheck, CircleX, Clock, Map as MapIcon, Play, RotateCcw, Trophy } from 'lucide-react';
 import { getPhase, isReady, nextPhase, passPercentOf } from '../content';
-import { recordChallenge, useProgress } from '../lib/progress';
+import { answerKey, recordChallenge, saveAnswer, useProgress } from '../lib/progress';
+import type { AnswerValue } from '../lib/text';
+import { AnswerReview, isAnswerCompatible } from '../ui/ExerciseViews';
 import { isChallengeUnlocked } from '../lib/unlock';
 import { QuestionView } from '../ui/QuestionView';
 import { renderInline } from '../ui/RichText';
@@ -50,6 +52,7 @@ export function ChallengePage({ id }: { id: string }) {
   const [attempt, setAttempt] = useState(0);
   const [idx, setIdx] = useState(0);
   const [results, setResults] = useState<boolean[]>([]);
+  const [values, setValues] = useState<(AnswerValue | undefined)[]>([]);
   const [answered, setAnswered] = useState(false);
   const topRef = useRef<HTMLDivElement>(null);
 
@@ -57,6 +60,7 @@ export function ChallengePage({ id }: { id: string }) {
     setStage('intro');
     setIdx(0);
     setResults([]);
+    setValues([]);
     setAnswered(false);
   }, [id]);
 
@@ -85,16 +89,24 @@ export function ChallengePage({ id }: { id: string }) {
     setAttempt((a) => a + 1);
     setIdx(0);
     setResults([]);
+    setValues([]);
     setAnswered(false);
     setStage('running');
   };
 
-  const onAnswered = (ok: boolean) => {
+  const onAnswered = (ok: boolean, value: AnswerValue) => {
     setResults((r) => {
       const copy = [...r];
       copy[idx] = ok;
       return copy;
     });
+    setValues((v) => {
+      const copy = [...v];
+      copy[idx] = value;
+      return copy;
+    });
+    // Respostas escritas e decisões ficam no progresso (reaparecem na revisão).
+    if (value.type === 'aberta' || value.type === 'cenario') saveAnswer(answerKey('desafio', id, idx), value, ok);
     setAnswered(true);
   };
 
@@ -136,6 +148,28 @@ export function ChallengePage({ id }: { id: string }) {
               </button>
               {record?.passed && <span className="pill tone tone-ok"><Trophy aria-hidden="true" /> Aprovado</span>}
             </div>
+            {(() => {
+              const saved = ch.questions.flatMap((q, i) => {
+                if (q.type !== 'aberta' && q.type !== 'cenario') return [];
+                const s = p.answers[answerKey('desafio', id, i)];
+                return s && isAnswerCompatible(q, s.value) ? [{ q, i, s }] : [];
+              });
+              if (saved.length === 0) return null;
+              return (
+                <details className="ex-saved">
+                  <summary>Suas últimas respostas escritas e decisões ({saved.length})</summary>
+                  {saved.map(({ q, i, s }) => (
+                    <div key={i} className="ex-saved-item">
+                      <strong>{i + 1}. {plain(q.prompt)}</strong>
+                      <span className="muted" style={{ fontSize: 12.5 }}>
+                        {s.correct ? 'Contou como acerto' : 'Não contou como acerto'} · {new Date(s.at).toLocaleDateString('pt-BR')}
+                      </span>
+                      <AnswerReview question={q} value={s.value} />
+                    </div>
+                  ))}
+                </details>
+              );
+            })()}
           </div>
         )}
 
@@ -195,12 +229,30 @@ export function ChallengePage({ id }: { id: string }) {
               <a className="btn btn-ghost" href="#/"><MapIcon aria-hidden="true" /> Mapa</a>
             </div>
             <ul className="result-list" aria-label="Resumo das questões">
-              {ch.questions.map((q, i) => (
-                <li key={i} className={results[i] ? 'ok' : 'bad'}>
-                  {results[i] ? <CircleCheck aria-label="acertou" /> : <CircleX aria-label="errou" />}
-                  <span>{i + 1}. {plain(q.prompt)}</span>
-                </li>
-              ))}
+              {ch.questions.map((q, i) => {
+                const v = values[i];
+                const icon = results[i] ? <CircleCheck aria-label="acertou" /> : <CircleX aria-label="errou" />;
+                if ((q.type === 'aberta' || q.type === 'cenario') && v) {
+                  return (
+                    <li key={i} className={results[i] ? 'ok' : 'bad'}>
+                      {icon}
+                      <details>
+                        <summary>
+                          {i + 1}. {plain(q.prompt)}
+                          <span className="ex-review-tag">{q.type === 'aberta' ? 'ver sua resposta' : 'ver suas decisões'}</span>
+                        </summary>
+                        <AnswerReview question={q} value={v} />
+                      </details>
+                    </li>
+                  );
+                }
+                return (
+                  <li key={i} className={results[i] ? 'ok' : 'bad'}>
+                    {icon}
+                    <span>{i + 1}. {plain(q.prompt)}</span>
+                  </li>
+                );
+              })}
             </ul>
           </div>
         )}

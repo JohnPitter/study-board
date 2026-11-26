@@ -1,11 +1,15 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import { ArrowDown, ArrowUp, Check, CircleCheck, CircleX, X } from 'lucide-react';
-import type { Question } from '../content/types';
+import type { OpenQuestion, Question, ScenarioQuestion } from '../content/types';
 import { isCorrect, shuffledIndices, type AnswerValue } from '../lib/text';
 import { CodeBlock, highlightLine, splitLines } from './highlight';
 import { renderInline } from './RichText';
+import { OpenView, ScenarioView } from './ExerciseViews';
 
-const TYPE_LABEL: Record<Question['type'], string> = {
+/** Questões de reconhecimento (resposta fechada, corrigida na hora). */
+type ClosedQuestion = Exclude<Question, OpenQuestion | ScenarioQuestion>;
+
+const TYPE_LABEL: Record<ClosedQuestion['type'], string> = {
   mcq: 'Escolha uma',
   multi: 'Marque todas as corretas',
   output: 'Qual é a saída?',
@@ -20,13 +24,27 @@ type Props = {
   question: Question;
   /** Semente para embaralhar (ex.: id da fase + índice). */
   seed: string;
-  /** Chamado uma vez, quando o aluno confirma a resposta. */
-  onAnswered?: (correct: boolean) => void;
+  /**
+   * Chamado uma vez, quando a resposta fica definitiva (em `aberta`: ao confirmar a
+   * autoavaliação; em `cenario`: ao chegar no desfecho). `value` é a resposta dada.
+   */
+  onAnswered?: (correct: boolean, value: AnswerValue) => void;
   /** Versão compacta (mini-pergunta dentro do passo). */
   compact?: boolean;
+  /** Só `aberta`/`cenario`: resposta salva para reabrir já respondida. */
+  initial?: AnswerValue;
+  /** Só `aberta`/`cenario`: mostra "Refazer" depois de responder. */
+  retryable?: boolean;
 };
 
-export function QuestionView({ question: q, seed, onAnswered, compact }: Props) {
+export function QuestionView(props: Props) {
+  const q = props.question;
+  if (q.type === 'aberta') return <OpenView {...props} question={q} />;
+  if (q.type === 'cenario') return <ScenarioView {...props} question={q} />;
+  return <ClosedQuestionView {...props} question={q} />;
+}
+
+function ClosedQuestionView({ question: q, seed, onAnswered, compact }: Props & { question: ClosedQuestion }) {
   const [submitted, setSubmitted] = useState<null | boolean>(null);
   const [choice, setChoice] = useState<number | null>(null);
   const [choices, setChoices] = useState<number[]>([]);
@@ -52,7 +70,7 @@ export function QuestionView({ question: q, seed, onAnswered, compact }: Props) 
     if (done || !value) return;
     const ok = isCorrect(q, value);
     setSubmitted(ok);
-    onAnswered?.(ok);
+    onAnswered?.(ok, value);
   };
 
   const move = (pos: number, dir: -1 | 1) => {
@@ -227,7 +245,7 @@ export function QuestionView({ question: q, seed, onAnswered, compact }: Props) 
   );
 }
 
-function CorrectAnswer({ q }: { q: Question }) {
+function CorrectAnswer({ q }: { q: ClosedQuestion }) {
   switch (q.type) {
     case 'output':
       return <p className="q-correct-answer">Resposta esperada: <code>{q.answer}</code></p>;

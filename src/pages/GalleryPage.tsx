@@ -10,6 +10,13 @@ export function GalleryPage() {
         <span className="label">Dev · galeria</span>
         <h1>Visuais e questões</h1>
         <p className="muted">Um exemplo mínimo de cada tipo. Confira nos dois temas e em telas estreitas.</p>
+        {import.meta.env.DEV && (
+          <p className="muted" style={{ marginTop: 8, fontSize: 14 }}>
+            Fixture (só em dev) com <code>aberta</code> e <code>cenario</code> nas telas reais:{' '}
+            <a href="#/l/dev-exercicios/1">lição com checks largos</a> · <a href="#/c/dev-f1">desafio com revisão</a>{' '}
+            (o desafio abre após concluir a lição ou no modo livre).
+          </p>
+        )}
       </section>
       {visualSamples.map((s) => (
         <section key={s.title} className="card card-pad gallery-item" style={{ maxWidth: 820 }}>
@@ -24,7 +31,7 @@ export function GalleryPage() {
       {questionSamples.map((q, i) => (
         <section key={i} className="card card-pad" style={{ maxWidth: 820 }}>
           <h3 style={{ fontFamily: 'var(--font-mono)', fontSize: 13, marginBottom: 10 }}>questão: {q.type}</h3>
-          <QuestionView question={q} seed={`gallery-${i}`} />
+          <QuestionView question={q} seed={`gallery-${i}`} retryable />
         </section>
       ))}
     </div>
