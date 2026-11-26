@@ -126,3 +126,45 @@ export function totals(p: Progress, disciplines: Discipline[]) {
 export function disciplineTotals(p: Progress, d: Discipline) {
   return totals(p, [d]);
 }
+
+/** Próximo passo depois de concluir uma lição (um único CTA no painel "Lição concluída"). */
+export type LessonDoneCta =
+  | { kind: 'lesson'; href: string; label: 'Próxima lição' | 'Lição pendente'; sub: string }
+  | { kind: 'challenge'; href: string; label: string }
+  | { kind: 'next-phase'; href: string; label: 'Próxima fase'; sub: string }
+  | { kind: 'retake'; href: string; label: string };
+
+export function lessonDoneCta(p: Progress, lessonId: string): LessonDoneCta | undefined {
+  const ref = getLesson(lessonId);
+  if (!ref) return undefined;
+  const { phase, index } = ref;
+  const pending = (l: { id: string }) => l.id !== lessonId && !p.lessons[l.id]?.done;
+
+  // 1) Lição não feita da fase: primeiro as seguintes, depois as anteriores.
+  const after = phase.lessons.slice(index + 1).find(pending);
+  const before = after ? undefined : phase.lessons.slice(0, index).find(pending);
+  const lesson = after ?? before;
+  if (lesson) {
+    return { kind: 'lesson', href: `#/l/${lesson.id}/1`, label: after ? 'Próxima lição' : 'Lição pendente', sub: lesson.title };
+  }
+
+  // 2) Desafio da fase ainda não aprovado.
+  if (phase.challenge && isReady(phase) && !isChallengePassed(p, phase)) {
+    if (!isChallengeUnlocked(p, phase.id)) return undefined;
+    const tried = (p.challenges[phase.id]?.attempts ?? 0) > 0;
+    return { kind: 'challenge', href: `#/c/${phase.id}`, label: tried ? 'Tentar o desafio de novo' : 'Fazer o desafio da fase' };
+  }
+
+  // 3) Fase vencida: próxima fase pronta da trilha (se aberta).
+  const discipline = ref.discipline;
+  const next = discipline.phases.slice(discipline.phases.indexOf(phase) + 1).find(isReady);
+  if (next && isPhaseUnlocked(p, next.id)) {
+    const first = next.lessons.find((l) => !p.lessons[l.id]?.done) ?? next.lessons[0];
+    const href = first ? `#/l/${first.id}/1` : `#/d/${discipline.id}`;
+    return { kind: 'next-phase', href, label: 'Próxima fase', sub: next.title };
+  }
+
+  // 4) Última fase da trilha: refazer o desafio.
+  if (phase.challenge && isReady(phase)) return { kind: 'retake', href: `#/c/${phase.id}`, label: 'Refazer o desafio' };
+  return undefined;
+}

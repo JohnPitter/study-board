@@ -3,11 +3,11 @@ import {
   ArrowLeft, ArrowRight, CheckCheck, Circle, CircleCheck, CircleDot, Eye, Info, Keyboard,
   Lightbulb, Lock, Map as MapIcon, RotateCcw, Sparkles, Trophy,
 } from 'lucide-react';
-import { getLesson, nextLessonInPhase } from '../content';
+import { getLesson } from '../content';
 import type { Lesson } from '../content/types';
 import { completeLesson, useProgress, visitStep } from '../lib/progress';
 import { navigate } from '../lib/router';
-import { isChallengeUnlocked } from '../lib/unlock';
+import { isChallengeUnlocked, lessonDoneCta, type LessonDoneCta } from '../lib/unlock';
 import { QuestionView } from '../ui/QuestionView';
 import { isWideCheck, WideCheckPointer, WideLessonCheck } from '../ui/LessonCheck';
 import { renderInline } from '../ui/RichText';
@@ -19,6 +19,14 @@ import { KIND_META } from './common';
 import { LessonHead } from './LessonPage';
 
 /* Tela da lição já com o conteúdo carregado (vai no chunk "player"). */
+const DONE_LINE: Record<LessonDoneCta['kind'] | 'none', string> = {
+  lesson: 'Bora para a próxima?',
+  challenge: 'Agora é hora do desafio da fase.',
+  'next-phase': 'Desafio aprovado. Bora para a próxima fase?',
+  retake: 'Você fechou a última fase desta trilha.',
+  none: 'Faltam lições nesta fase para liberar o desafio.',
+};
+
 function isTyping(el: EventTarget | null) {
   const t = el as HTMLElement | null;
   if (!t) return false;
@@ -100,9 +108,8 @@ export function LessonView({ id, step, lesson }: { id: string; step: number; les
   const isLast = idx === total - 1;
   const lessonDone = !!p.lessons[id]?.done;
   const visual = visualAt(lesson, idx);
-  const nextLesson = nextLessonInPhase(id);
   const challengeOpen = isChallengeUnlocked(p, phase.id);
-  const firstPending = phase.lessons.find((l) => !p.lessons[l.id]?.done);
+  const cta = lessonDoneCta(p, id);
 
   return (
     <div className={`lesson-shell tone-${discipline.color}${collapsed ? ' is-collapsed' : ''}`}>
@@ -139,27 +146,19 @@ export function LessonView({ id, step, lesson }: { id: string; step: number; les
             <h2>Lição concluída!</h2>
             <p className="muted">
               Você terminou <strong>{lesson.title}</strong>.{' '}
-              {nextLesson ? 'Bora para a próxima?' : challengeOpen ? 'Agora é hora do desafio da fase.' : 'Faltam lições nesta fase para liberar o desafio.'}
+              {DONE_LINE[cta?.kind ?? 'none']}
             </p>
             <div className="done-actions">
-              {nextLesson && !p.lessons[nextLesson.id]?.done ? (
-                <a className="btn btn-primary btn-next" href={`#/l/${nextLesson.id}/1`} title={nextLesson.title}>
-                  <span className="btn-stack">Próxima lição <span className="btn-sub">{nextLesson.title}</span></span>
+              {cta && (cta.kind === 'lesson' || cta.kind === 'next-phase') ? (
+                <a className="btn btn-primary btn-next" href={cta.href} title={cta.sub}>
+                  <span className="btn-stack">{cta.label} <span className="btn-sub">{cta.sub}</span></span>
                   <ArrowRight aria-hidden="true" />
                 </a>
-              ) : challengeOpen && phase.challenge ? (
-                <a className="btn btn-primary" href={`#/c/${phase.id}`}>
-                  <Trophy aria-hidden="true" /> Fazer o desafio da fase
-                </a>
-              ) : firstPending ? (
-                <a className="btn btn-primary btn-next" href={`#/l/${firstPending.id}/1`} title={firstPending.title}>
-                  <span className="btn-stack">Lição pendente <span className="btn-sub">{firstPending.title}</span></span>
-                  <ArrowRight aria-hidden="true" />
+              ) : cta ? (
+                <a className="btn btn-primary" href={cta.href}>
+                  {cta.kind === 'retake' ? <RotateCcw aria-hidden="true" /> : <Trophy aria-hidden="true" />} {cta.label}
                 </a>
               ) : null}
-              {nextLesson && p.lessons[nextLesson.id]?.done && challengeOpen && phase.challenge && (
-                <a className="btn" href={`#/c/${phase.id}`}><Trophy aria-hidden="true" /> Desafio da fase</a>
-              )}
               <button type="button" className="btn" onClick={() => go(0)}><RotateCcw aria-hidden="true" /> Rever</button>
               <a className="btn btn-ghost" href="#/"><MapIcon aria-hidden="true" /> Mapa</a>
             </div>
