@@ -6,6 +6,8 @@ export type Route =
   | { name: 'discipline'; id: string }
   | { name: 'lesson'; id: string; step: number }
   | { name: 'challenge'; id: string }
+  /** Missão com IA da trilha `id`. */
+  | { name: 'mission'; id: string }
   | { name: 'progress' }
   | { name: 'challenges' }
   | { name: 'gallery' }
@@ -37,6 +39,7 @@ export function parseRoute(hash: string): Route {
     return { name: 'lesson', id: a, step: Number.isFinite(n) && n > 0 ? n : 1 };
   }
   if (head === 'c' && a && parts.length === 2) return { name: 'challenge', id: a };
+  if (head === 'm' && a && parts.length === 2) return { name: 'mission', id: a };
   if (head === 'progresso' && parts.length === 1) return { name: 'progress' };
   if (head === 'desafios' && parts.length === 1) return { name: 'challenges' };
   if (head === 'dev' && a === 'galeria') return { name: 'gallery' };
@@ -63,6 +66,7 @@ export const href = {
   discipline: (id: string) => `#/d/${id}`,
   lesson: (id: string, step = 1) => `#/l/${id}/${step}`,
   challenge: (phaseId: string) => `#/c/${phaseId}`,
+  mission: (disciplineId: string) => `#/m/${disciplineId}`,
   progress: () => '#/progresso',
   challenges: () => '#/desafios',
 };

@@ -52,6 +52,12 @@ export type Discipline = {
   icon: string;
   /** Fases em ordem. A ordem define a cadeia de destrave. */
   phases: Phase[];
+  /**
+   * "Missão com IA" da trilha (opcional, no máximo uma). Declarada em
+   * `src/content/<trilha>/missao.ts` e importada no `index.ts` da trilha.
+   * Abre quando o desafio da primeira fase pronta é aprovado (ou no modo livre).
+   */
+  mission?: AiMission;
 };
 
 /** Estado editorial da fase. */
@@ -641,3 +647,219 @@ export type Visual =
 
 /** Nome de cada tipo de visual. */
 export type VisualType = Visual['type'];
+
+/* ------------------------------------------------------------------ */
+/* Missão com IA                                                       */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Parâmetros sorteados de uma missão (um conjunto por aluno/tentativa).
+ * Valores simples: viram texto nos modelos `{chave}` (ver `MissionTemplate`).
+ */
+export type MissionParams = Record<string, string | number>;
+
+/** Gerador pseudoaleatório determinístico (mesma semente = mesma sequência). */
+export type MissionRng = {
+  /** Número em [0, 1). */
+  next(): number;
+  /** Inteiro em [min, max] (inclusive). */
+  int(min: number, max: number): number;
+  /** Um item da lista. */
+  pick<T>(list: readonly T[]): T;
+  /** Cópia embaralhada da lista. */
+  shuffle<T>(list: readonly T[]): T[];
+};
+
+/**
+ * Texto com marcadores `{chave}` preenchidos pelos parâmetros da semente.
+ * `{chave}` = valor cru (use em código: `{taxa}` → `10`);
+ * `{chave|n}` = número formatado em pt-BR (`{pico|n}` → `30.000`).
+ * Aceita `**negrito**` e `` `código` `` como os outros textos.
+ */
+export type MissionTemplate = string;
+
+/** Um parâmetro mostrado ao aluno no card "Sua missão" (e copiado para a IA). */
+export type MissionParamLabel = {
+  /** Chave em `MissionParams`. */
+  key: string;
+  /** Rótulo curto. Ex.: `'Taxa de serviço'`. */
+  label: string;
+  /** Modelo opcional de exibição (padrão: `{chave|n}`). Ex.: `'{taxa}%'`. */
+  format?: MissionTemplate;
+};
+
+/** Checagem automática leve do prompt: o texto precisa citar ALGUMA das alternativas. */
+export type PromptCheck = {
+  /** O que está sendo conferido. Ex.: `'Cita a taxa de serviço ({taxa}%)'`. Aceita `{chave}`. */
+  label: MissionTemplate;
+  /**
+   * Alternativas aceitas (modelos com `{chave}`). A comparação ignora maiúsculas,
+   * acentos, espaços repetidos e separador de milhar (`30.000` ≡ `30000`).
+   */
+  anyOf: MissionTemplate[];
+};
+
+/** Um caso de teste oculto (só entradas: a saída esperada vem do oráculo `solve`). */
+export type MissionTestCase = {
+  /** Id do tipo de caso (um dos `tags[].id`). */
+  tag: string;
+  /** Argumentos da função, em ordem. Só dados JSON (números, textos, listas, objetos, null). */
+  args: unknown[];
+};
+
+/** Tipo de caso de teste e a dica mostrada quando ele falha (sem revelar a entrada). */
+export type MissionTestTag = {
+  id: string;
+  /** Dica curta. Ex.: `'Mesa em que só o aniversariante apareceu.'`. */
+  hint: string;
+};
+
+/** Resultado verificado de uma missão com CÓDIGO (JS rodado num Web Worker contra testes ocultos). */
+export type MissionCodeResult = {
+  kind: 'code';
+  /** Nome da função que o aluno entrega. Ex.: `'racharConta'`. */
+  functionName: string;
+  /** Assinatura exibida e copiada. Ex.: `'racharConta(pessoas, totalCentavos, aniversariante)'`. */
+  signature: string;
+  /** Texto inicial do editor (modelo). */
+  starter: MissionTemplate;
+  /** Tipos de caso (com a dica de falha). Todo tipo precisa aparecer nos testes de toda semente. */
+  tags: MissionTestTag[];
+  /** Gera os testes ocultos (determinístico para a mesma semente). Inclua os casos de borda. */
+  tests: (p: MissionParams, rng: MissionRng) => MissionTestCase[];
+  /** Confere se os argumentos de um caso são válidos pelas regras do enunciado (`null` = ok). */
+  validArgs: (p: MissionParams, args: unknown[]) => string | null;
+  /** Oráculo em TS: a saída esperada de cada caso. Nunca enviado ao worker. */
+  solve: (p: MissionParams, args: unknown[]) => unknown;
+  /**
+   * Solução de referência em JS (modelo). SÓ para o validador: precisa passar em 100%
+   * dos testes ocultos para várias sementes. Nunca é exibida.
+   */
+  reference: MissionTemplate;
+  /** Tempo máximo da execução de todos os testes, em ms. Padrão: 2000. */
+  timeoutMs?: number;
+};
+
+/** Resultado verificado de uma missão SEM código (números e escolhas estruturais). */
+export type MissionDesignResult = {
+  kind: 'design';
+  /** Instrução curta acima das questões. */
+  intro: string;
+  /**
+   * Questões objetivas corrigidas automaticamente (numéricas com tolerância, `multi`
+   * de componentes obrigatórios, `order` de decisões...). Uma tentativa por questão.
+   */
+  questions: (p: MissionParams) => Question[];
+  /** Nota mínima desta etapa (%) para ela contar como aprovada. Padrão: 70. */
+  passPercent?: number;
+  /**
+   * O que a "resposta de IA" plantada responderia em cada questão (mesma ordem).
+   * O validador exige que ela erre pelo menos uma, para toda semente.
+   */
+  aiAttempt: (p: MissionParams) => MissionAttemptValue[];
+};
+
+/** Resposta (simulada) a uma questão objetiva, no formato de `isCorrect` (`src/lib/text.ts`). */
+export type MissionAttemptValue =
+  | { type: 'mcq'; choice: number }
+  | { type: 'multi'; choices: number[] }
+  | { type: 'output'; text: string }
+  | { type: 'order'; order: number[] }
+  | { type: 'numeric'; text: string }
+  | { type: 'bugline'; line: number };
+
+/** Tipo do erro plantado na resposta da IA. */
+export type PlantedErrorKind = 'alucinacao' | 'complexidade' | 'borda' | 'tradeoff' | 'estimativa' | 'consistencia' | 'logica';
+
+/** Um erro plantado numa linha da resposta da IA. */
+export type PlantedError = {
+  /** Linha (1-based) da resposta da IA que contém o erro. */
+  line: number;
+  kind: PlantedErrorKind;
+  /** Por que está errado (mostrado depois que o aluno entrega a revisão). Aceita `{chave}`. */
+  why: MissionTemplate;
+  /** Questão `mcq` sobre a correção certa (pode depender dos parâmetros). */
+  fix: (p: MissionParams) => McqQuestion;
+};
+
+/** "Resposta de IA" plausível, com erros plantados, para o aluno revisar. */
+export type MissionAiAnswer = {
+  /** Fala inicial da "IA" (modelo). Ex.: `'Claro! Aqui está a função...'`. */
+  intro: MissionTemplate;
+  /** `'js'` = código (também é rodado contra os testes ocultos pelo validador); `'text'` = afirmações. */
+  lang: 'js' | 'text';
+  /** Linhas (modelos). A quantidade NÃO pode depender da semente. */
+  lines: MissionTemplate[];
+  /** 2 a 6 erros plantados, em linhas diferentes. */
+  errors: PlantedError[];
+};
+
+/** Mudança de requisito sorteada no fim ("curva"). */
+export type MissionTwist = {
+  /** Slug único na missão. */
+  id: string;
+  /** Título curto. Ex.: `'Tráfego ×10'`. */
+  title: string;
+  /** O que mudou (modelo; pode usar parâmetros derivados). */
+  text: MissionTemplate;
+  /** Questões objetivas + exatamente UMA `aberta` curta (o que quebra e o que mudar). */
+  questions: (p: MissionParams) => Question[];
+};
+
+/** Etapas da missão que valem nota. */
+export type MissionStageId = 'plan' | 'result' | 'review' | 'curve' | 'teach';
+
+/**
+ * MISSÃO COM IA — uma por trilha. O aluno usa a IA dele (fora do app); o app orienta,
+ * cobra o raciocínio e confere o resultado. Etapas: regras → planejar → prompt →
+ * resultado verificado → revisar a IA → curva → teach-back → nota.
+ */
+export type AiMission = {
+  /** `<trilha>-missao`. Ex.: `'pensamento-missao'`. */
+  id: string;
+  /** Título. Ex.: `'Missão com IA: racha da conta'`. */
+  title: string;
+  /** Uma frase (aparece no mapa, na trilha e em #/desafios). */
+  summary: string;
+  /** Duração estimada em minutos. */
+  minutes: number;
+  /** Nota mínima (%). Padrão: 70. A etapa "resultado" também precisa passar. */
+  passPercent?: number;
+  /** Pesos das etapas. Padrão: plan 15, result 35, review 25, curve 15, teach 10. */
+  weights?: Partial<Record<MissionStageId, number>>;
+  /** Sorteio dos parâmetros. */
+  params: {
+    /** Gera os parâmetros (públicos e derivados) a partir do RNG da semente. */
+    generate: (rng: MissionRng) => MissionParams;
+    /** Parâmetros mostrados ao aluno e copiados para a IA (os outros são internos). */
+    shown: MissionParamLabel[];
+  };
+  /**
+   * Enunciado em parágrafos (modelos). Vai para "Copiar contexto da missão", então
+   * só pode usar chaves de `params.shown` e não pode conter gabarito.
+   */
+  brief: MissionTemplate[];
+  /** O que o aluno entrega no fim (1 frase, modelo). Também é copiado. */
+  deliverable: MissionTemplate;
+  /** Etapa "Planejar" (antes da IA): 3 a 6 questões objetivas (sem `aberta`/`cenario`). */
+  plan: { intro: string; questions: (p: MissionParams) => Question[] };
+  /** Etapa "Prompt": o aluno escreve o pedido que vai mandar à IA. */
+  prompt: {
+    intro: string;
+    placeholder?: string;
+    /** Mínimo de caracteres. Padrão: 200. */
+    minChars?: number;
+    /** Checagens automáticas (todas precisam passar para liberar o resultado). */
+    checks: PromptCheck[];
+    /** Checklist de autoavaliação (3 a 6 critérios). */
+    rubric: RubricCriterion[];
+  };
+  /** Etapa "Resultado verificado". */
+  result: MissionCodeResult | MissionDesignResult;
+  /** Etapa "Revisar a IA". */
+  aiAnswer: MissionAiAnswer;
+  /** Etapa "Curva": 2 a 4 mudanças de requisito; uma é sorteada pela semente. */
+  twists: MissionTwist[];
+  /** Etapa "Teach-back": explicação com palavras próprias (rubrica 3 a 6 critérios). */
+  teachBack: OpenQuestion;
+};

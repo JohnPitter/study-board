@@ -214,7 +214,22 @@ export const manifest: DisciplineMeta[] = [
           ]
         }
       }
-    ]
+    ],
+    "mission": {
+      "id": "pensamento-missao",
+      "title": "Missão com IA: racha da conta",
+      "summary": "Especifique, peça à IA, confira e explique uma função que divide a conta do bar em centavos — com taxa, aniversariante e centavos que sobram.",
+      "minutes": 40,
+      "kind": "code",
+      "passPercent": 70,
+      "weights": {
+        "plan": 15,
+        "result": 35,
+        "review": 25,
+        "curve": 15,
+        "teach": 10
+      }
+    }
   },
   {
     "id": "algoritmos",
@@ -1090,7 +1105,22 @@ export const manifest: DisciplineMeta[] = [
           ]
         }
       }
-    ]
+    ],
+    "mission": {
+      "id": "system-design-missao",
+      "title": "Missão com IA: rastreamento de entregas ao vivo",
+      "summary": "Dimensione com a IA o rastreamento ao vivo de um app de entregas — escritas, leituras, armazenamento e servidores — e ache os erros de estimativa dela.",
+      "minutes": 45,
+      "kind": "design",
+      "passPercent": 70,
+      "weights": {
+        "plan": 15,
+        "result": 35,
+        "review": 25,
+        "curve": 15,
+        "teach": 10
+      }
+    }
   },
   {
     "id": "solucao-problemas",

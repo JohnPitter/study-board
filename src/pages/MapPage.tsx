@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import {
-  ArrowDown, ArrowRight, BookOpen, CircleHelp, Compass, Layers, ListChecks, LockOpen, MonitorPlay, Route, Swords, Trophy,
+  ArrowDown, ArrowRight, BookOpen, Bot, CircleHelp, Compass, Layers, ListChecks, LockOpen, MonitorPlay, Route, Swords, Trophy,
   type LucideIcon,
 } from 'lucide-react';
 import {
@@ -10,6 +10,7 @@ import { prefetchDiscipline } from '../content/loader';
 import { useProgress, type Progress } from '../lib/progress';
 import { continueTarget, disciplineTotals, phaseLessonsDone, phaseLink, phaseState, totals } from '../lib/unlock';
 import { getIcon } from '../ui/icons';
+import { MissionLink } from '../ui/MissionLink';
 import { PHASE_STATE_LABEL, PhaseDotContent } from '../ui/shell';
 import { useReducedMotion } from '../ui/visuals/motion';
 import { HeroScene, LEVEL_NAME } from './home/HeroScene';
@@ -335,6 +336,7 @@ function HowItWorks({ freeMode }: { freeMode: boolean }) {
           </li>
         ))}
       </ol>
+      <MissionNote />
       <p className="home-free">
         <LockOpen aria-hidden="true" />
         {freeMode ? (
@@ -344,6 +346,29 @@ function HowItWorks({ freeMode }: { freeMode: boolean }) {
         )}
       </p>
     </section>
+  );
+}
+
+/** Passo extra de "Como funciona": a Missão com IA de cada trilha. */
+function MissionNote() {
+  const withMission = disciplines.filter((d) => d.mission);
+  if (withMission.length === 0) return null;
+  return (
+    <div className="card home-mission tone-violet">
+      <span className="home-step-icon" aria-hidden="true"><Bot /></span>
+      <div className="home-mission-text">
+        <span className="label">Extra · depois da Fase 1 de cada trilha</span>
+        <h3>Missão com IA: use a IA, mas quem pensa é você</h3>
+        <p>
+          Um desafio com números sorteados só para você: planeje antes, escreva o prompt, entregue o resultado (o app roda seu
+          código contra testes ocultos ou confere a capacidade calculada), ache os erros plantados numa resposta de IA, encare uma
+          mudança de requisito e explique com suas palavras. Nada sai do seu navegador.
+        </p>
+      </div>
+      <a className="btn btn-sm" href="#/desafios">
+        Ver missões ({withMission.length}) <ArrowRight aria-hidden="true" />
+      </a>
+    </div>
   );
 }
 
@@ -403,6 +428,7 @@ function Trail({ d, number, delay }: { d: DisciplineMeta; number: number; delay:
           })}
         </ol>
       </div>
+      {d.mission && <MissionLink d={d} p={p} variant="trail" />}
     </section>
   );
 }

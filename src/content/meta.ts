@@ -7,7 +7,7 @@
  * resultado em `manifest.generated.ts` e `npm run validate` falha se o arquivo
  * divergir do conteúdo.
  */
-import type { Discipline, DisciplineColor, DisciplineLevel, Level, PhaseStatus, Question } from './types';
+import type { Discipline, DisciplineColor, DisciplineLevel, Level, MissionStageId, PhaseStatus, Question } from './types';
 
 export type QuestionType = Question['type'];
 
@@ -39,6 +39,20 @@ export type PhaseMeta = {
   challenge?: ChallengeMeta;
 };
 
+/** Metadados leves da "Missão com IA" (o conteúdo, com geradores e testes, fica no chunk da trilha). */
+export type MissionMeta = {
+  id: string;
+  title: string;
+  summary: string;
+  minutes: number;
+  /** `code` = o aluno entrega código rodado contra testes ocultos; `design` = números e escolhas. */
+  kind: 'code' | 'design';
+  /** Nota mínima já resolvida (padrão 70). */
+  passPercent: number;
+  /** Pesos das etapas que valem nota, já resolvidos. */
+  weights: Record<MissionStageId, number>;
+};
+
 export type DisciplineMeta = {
   id: string;
   title: string;
@@ -47,7 +61,11 @@ export type DisciplineMeta = {
   icon: string;
   level: DisciplineLevel;
   phases: PhaseMeta[];
+  mission?: MissionMeta;
 };
+
+/** Pesos padrão das etapas da missão (somam 100). */
+export const DEFAULT_MISSION_WEIGHTS: Record<MissionStageId, number> = { plan: 15, result: 35, review: 25, curve: 15, teach: 10 };
 
 /** Nota mínima padrão de um desafio (%). */
 export const DEFAULT_PASS_PERCENT = 70;
@@ -68,7 +86,7 @@ export const QUESTION_TYPE_LABEL: Record<QuestionType, string> = {
 };
 
 export function toMeta(d: Discipline): DisciplineMeta {
-  return {
+  const out: DisciplineMeta = {
     id: d.id,
     title: d.title,
     tagline: d.tagline,
@@ -102,6 +120,19 @@ export function toMeta(d: Discipline): DisciplineMeta {
       return meta;
     }),
   };
+  if (d.mission) {
+    const m = d.mission;
+    out.mission = {
+      id: m.id,
+      title: m.title,
+      summary: m.summary,
+      minutes: m.minutes,
+      kind: m.result.kind,
+      passPercent: m.passPercent ?? DEFAULT_PASS_PERCENT,
+      weights: { ...DEFAULT_MISSION_WEIGHTS, ...(m.weights ?? {}) },
+    };
+  }
+  return out;
 }
 
 /** Compara dois manifestos por estrutura; devolve a primeira divergência (ou `undefined`). */

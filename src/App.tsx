@@ -6,6 +6,7 @@ import { NotFound } from './pages/common';
 import { DisciplinePage } from './pages/DisciplinePage';
 import { LessonPage } from './pages/LessonPage';
 import { MapPage } from './pages/MapPage';
+import { MissionPage } from './pages/MissionPage';
 import { ProgressPage } from './pages/ProgressPage';
 import { Drawer, SearchDialog, TopBar, UiContext, useTheme } from './ui/shell';
 
@@ -52,6 +53,7 @@ export function App() {
       lesson: 'Lição',
       challenge: 'Desafio',
       challenges: 'Desafios',
+      mission: 'Missão com IA',
       discipline: 'Disciplina',
     };
     const t = titles[route.name];
@@ -66,6 +68,7 @@ export function App() {
     case 'discipline': page = <DisciplinePage id={route.id} />; break;
     case 'lesson': page = <LessonPage id={route.id} step={route.step} />; break;
     case 'challenge': page = <ChallengePage id={route.id} />; break;
+    case 'mission': page = <MissionPage id={route.id} />; break;
     case 'progress': page = <ProgressPage />; break;
     case 'challenges': page = <ChallengesPage />; break;
     case 'gallery': page = <Suspense fallback={null}><GalleryPage /></Suspense>; break;

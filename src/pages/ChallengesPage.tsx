@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, CircleCheck, CircleX, Clock, ListChecks, Lock, LockOpen, Play, RotateCcw, Swords, Target } from 'lucide-react';
+import { ArrowRight, Bot, CircleCheck, CircleX, Clock, Code, ListChecks, Lock, LockOpen, Play, RotateCcw, Swords, Target } from 'lucide-react';
 import { allChallenges, disciplines, getPhase, LEVELS, type ChallengeMeta, type DisciplineMeta, type PhaseRef } from '../content';
 import { QUESTION_TYPE_LABEL } from '../content/meta';
 import { prefetchDiscipline } from '../content/loader';
 import { useProgress, type Progress } from '../lib/progress';
-import { isChallengeUnlocked, isPhaseUnlocked, lockReason } from '../lib/unlock';
+import { isChallengeUnlocked, isPhaseUnlocked, lockReason, missionState, type MissionState } from '../lib/unlock';
 import { getIcon } from '../ui/icons';
+import { MISSION_STATE_LABEL, missionDetail } from '../ui/MissionLink';
 
 type Status = 'locked' | 'available' | 'passed' | 'failed';
 type Filter = 'all' | 'open' | 'passed' | 'locked';
@@ -125,6 +126,8 @@ export function ChallengesPage() {
         })}
       </ul>
 
+      <MissionsSection p={p} />
+
       <div className="ch-filters" role="group" aria-label="Filtrar desafios">
         {FILTERS.map((f) => (
           <button
@@ -218,5 +221,76 @@ function ChallengeCard({ it }: { it: Item }) {
         {action.icon} {action.text} <ArrowRight aria-hidden="true" />
       </a>
     </li>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Missões com IA                                                      */
+/* ------------------------------------------------------------------ */
+
+const MS_TO_STATUS: Record<MissionState, Status> = { locked: 'locked', available: 'available', 'in-progress': 'available', passed: 'passed', failed: 'failed' };
+
+function MissionsSection({ p }: { p: Progress }) {
+  const list = disciplines.filter((d) => d.mission);
+  if (list.length === 0) return null;
+  const passed = list.filter((d) => missionState(p, d) === 'passed').length;
+  return (
+    <section id="missoes" className="card ch-track ch-missions tone-violet" aria-labelledby="ch-missions-title">
+      <header className="trail-head">
+        <span className="trail-icon" aria-hidden="true"><Bot /></span>
+        <div className="grow">
+          <h3 id="ch-missions-title">Missões com IA</h3>
+          <p>
+            {passed} de {plural(list.length, 'missão', 'missões')} aprovada{list.length === 1 ? '' : 's'}. Uma por trilha, abre depois do desafio da
+            Fase 1: você usa a IA, mas o app cobra o raciocínio e confere o resultado.
+          </p>
+        </div>
+      </header>
+      <ol className="ch-grid">
+        {list.map((d) => {
+          const m = d.mission!;
+          const ms = missionState(p, d);
+          const status = MS_TO_STATUS[ms];
+          const rec = p.missions[m.id];
+          const score = ms === 'passed' ? rec?.best : ms === 'failed' ? rec?.last : undefined;
+          const Icon = getIcon(d.icon);
+          const action =
+            ms === 'locked' ? { icon: <Lock aria-hidden="true" />, text: 'Ver como abrir' }
+              : ms === 'passed' ? { icon: <RotateCcw aria-hidden="true" />, text: 'Refazer' }
+                : ms === 'failed' ? { icon: <RotateCcw aria-hidden="true" />, text: 'Tentar de novo' }
+                  : ms === 'in-progress' ? { icon: <Play aria-hidden="true" />, text: 'Continuar' }
+                    : { icon: <Play aria-hidden="true" />, text: 'Começar' };
+          return (
+            <li key={d.id} className={`ch-item st-${status} tone-${d.color}`}>
+              <div className="ch-item-top">
+                <span className="trail-state"><Icon aria-hidden="true" style={{ width: 13, height: 13, verticalAlign: '-2px' }} /> {d.title}</span>
+                <span className={`pill tone ${STATUS_TONE[status]}`}>
+                  <StatusIcon s={status} />
+                  {MISSION_STATE_LABEL[ms]}
+                  {score !== undefined && ` · ${score}%`}
+                </span>
+              </div>
+              <h4 className="ch-item-title">{m.title}</h4>
+              <p className="ch-item-phase">{m.summary}</p>
+              <p className="ch-item-meta">
+                <span><Clock aria-hidden="true" />~{m.minutes} min</span>
+                <span><Code aria-hidden="true" />{m.kind === 'code' ? 'código + testes ocultos' : 'capacidade + escolhas'}</span>
+                <span><Target aria-hidden="true" />passa com {m.passPercent}%</span>
+              </p>
+              <p className={`ch-item-detail${ms === 'locked' ? ' is-locked' : ''}`}>
+                {ms === 'locked' ? <Lock aria-hidden="true" /> : ms === 'available' ? <LockOpen aria-hidden="true" /> : null}
+                {missionDetail(p, d)}
+              </p>
+              <a className={`btn btn-sm${status === 'available' || status === 'failed' ? ' btn-primary' : status === 'locked' ? ' btn-ghost' : ''}`} href={`#/m/${d.id}`}>
+                {action.icon} {action.text} <ArrowRight aria-hidden="true" />
+              </a>
+            </li>
+          );
+        })}
+      </ol>
+      {list.length < disciplines.length && (
+        <p className="ch-mission-note">Mais missões chegando: {list.length} de {disciplines.length} trilhas já têm a sua.</p>
+      )}
+    </section>
   );
 }

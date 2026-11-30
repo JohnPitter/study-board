@@ -395,3 +395,22 @@
 /* CTA com o nome da lição: quebra em vez de vazar em telas estreitas. */
 .home-cta { white-space: normal; }
 .home-cta .btn-stack > span:first-child { overflow-wrap: break-word; }
+
+/* ---- Como funciona: passo extra (Missão com IA) ---- */
+.home-mission {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  margin-top: 16px;
+  padding: 18px;
+  border-style: dashed;
+  border-color: var(--t-fg);
+}
+.home-mission-text { display: grid; gap: 4px; min-width: 0; }
+.home-mission h3 { font-size: 17px; overflow-wrap: anywhere; }
+.home-mission p { color: var(--text-2); font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .home-mission { grid-template-columns: minmax(0, 1fr); }
+  .home-mission > .btn { justify-self: start; }
+}

@@ -20,7 +20,16 @@ npm run manifest   # regenera src/content/manifest.generated.ts (automático em 
 npm run build      # build de produção em dist/ (um chunk por trilha, carregado sob demanda)
 ```
 
-Para escrever ou editar conteúdo, veja o [CONTENT_GUIDE.md](./CONTENT_GUIDE.md).
+Cada trilha pode ter uma **Missão com IA** (`#/m/<trilha>`). É um problema maior, com parâmetros por semente, e
+passa por estas etapas:
+
+- planejamento antes de usar a IA;
+- resultado verificado (testes ocultos num Web Worker ou contas conferidas);
+- revisão de uma resposta de IA com erros plantados;
+- mudança de requisito;
+- teach-back.
+
+Para escrever ou editar conteúdo, inclusive missões, veja o [CONTENT_GUIDE.md](./CONTENT_GUIDE.md).
 
 ## Créditos
 

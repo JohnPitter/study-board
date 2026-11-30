@@ -2,14 +2,44 @@
  * Validação estrutural do conteúdo. Função pura (sem DOM, sem CSS) para rodar
  * tanto no navegador (modo dev) quanto em `npm run validate` (Node/tsx).
  */
-import type { Discipline, Question, Visual } from './types';
+import type { AiMission, Discipline, MissionCodeResult, MissionParams, Question, Visual } from './types';
 import { passCriteriaOf, scenarioRange } from '../lib/exercises';
+import { isCorrect, type AnswerValue } from '../lib/text';
+import {
+  buildContext, canon, fill, gradeMessages, hiddenSuite, missionRng, paramsFor, templateKeys, validatorSeeds,
+  type HarnessMessage,
+} from '../lib/missions';
 
 export type Issue = { level: 'error' | 'warning'; where: string; message: string };
+
+/** Executa o harness (`HARNESS_SOURCE`) num ambiente isolado com tempo limite. */
+export type CodeRunner = (code: string, fnName: string, cases: unknown[][], timeoutMs: number) => { msgs: HarnessMessage[]; timedOut: boolean };
+
+/** Resumo das invariantes de uma missão (impresso por `npm run validate`). */
+export type MissionStats = {
+  id: string;
+  kind: 'code' | 'design';
+  seeds: number;
+  distinctParams: number;
+  /** Testes ocultos somados em todas as sementes (código) ou questões de resultado (design). */
+  cases: number;
+  /** Casos em que a referência passou (código; `undefined` sem runner). */
+  referencePassed?: number;
+  /** Sementes em que a resposta plantada da IA FALHOU no resultado verificado. */
+  aiFailedSeeds?: number;
+  plantedErrors: number;
+  twists: number;
+};
 
 export type ValidateOptions = {
   /** Nomes de ícone válidos. Se omitido, ícones não são conferidos. */
   iconNames?: readonly string[];
+  /** Executor de código das missões. Sem ele, as invariantes que RODAM código são puladas. */
+  runCode?: CodeRunner;
+  /** Nº de sementes percorridas por missão. Padrão: 24. */
+  missionSeeds?: number;
+  /** Recebe o resumo de cada missão validada. */
+  onMissionStats?: (s: MissionStats) => void;
 };
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -257,8 +287,200 @@ export function validateContent(disciplines: Discipline[], opts: ValidateOptions
     }
   };
 
+  const checkRubric = (where: string, rubric: { criterion: string }[] | undefined) => {
+    const n = rubric?.length ?? 0;
+    if (n < 3 || n > 6) err(where, `rubrica precisa de 3 a 6 critérios (tem ${n})`);
+    if (rubric && new Set(rubric.map((r) => r.criterion)).size !== n) err(where, 'rubrica com critérios repetidos');
+    rubric?.forEach((r, i) => { if (!r.criterion?.trim()) err(where, `critério ${i + 1} vazio`); });
+  };
+
+  /** Invariantes da "Missão com IA" (rodam o gerador para várias sementes). */
+  const checkMission = (d: Discipline, m: AiMission) => {
+    const mw = `missão ${m.id}`;
+    if (m.id !== `${d.id}-missao`) err(mw, `id deve ser "${d.id}-missao"`);
+    if (!m.title?.trim() || !m.summary?.trim()) err(mw, 'title/summary vazios');
+    if (!(m.minutes > 0)) err(mw, 'minutes deve ser > 0');
+    if (m.passPercent !== undefined && (m.passPercent <= 0 || m.passPercent > 100)) err(mw, 'passPercent deve estar em 1..100');
+    if (m.weights) {
+      const ws = Object.values(m.weights);
+      if (ws.some((w) => !(Number.isFinite(w) && w! >= 0))) err(mw, 'weights precisam ser números ≥ 0');
+    }
+    if (m.brief.length === 0) err(mw, 'brief vazio');
+    checkRubric(`${mw} prompt`, m.prompt.rubric);
+    if (m.prompt.checks.length < 2) err(mw, 'prompt.checks precisa de ≥ 2 checagens');
+    m.prompt.checks.forEach((c, i) => { if (!c.anyOf.length || c.anyOf.some((a) => !a.trim())) err(mw, `prompt.checks[${i}] sem alternativas`); });
+    if (m.prompt.minChars !== undefined && !(Number.isInteger(m.prompt.minChars) && m.prompt.minChars > 0)) err(mw, 'prompt.minChars deve ser inteiro > 0');
+
+    const shownKeys = new Set(m.params.shown.map((s) => s.key));
+    if (shownKeys.size !== m.params.shown.length) err(mw, 'params.shown com chaves repetidas');
+    // Contexto copiável: só chaves mostradas (as da lista `shown` e as que os formatos delas exibem);
+    // as internas podem ser gabarito.
+    const publicKeys = new Set([...shownKeys, ...m.params.shown.flatMap((s) => templateKeys(s.format ?? ''))]);
+    for (const t of [...m.brief, m.deliverable]) {
+      for (const k of templateKeys(t)) if (!publicKeys.has(k)) err(mw, `brief/deliverable usa a chave interna "{${k}}" (vazaria no "Copiar contexto")`);
+    }
+
+    const ai = m.aiAnswer;
+    const nLines = ai.lines.length;
+    if (nLines < 4 || nLines > 30) err(mw, `aiAnswer com ${nLines} linhas (use 4 a 30)`);
+    if (ai.errors.length < 2 || ai.errors.length > 6) err(mw, `aiAnswer precisa de 2 a 6 erros plantados (tem ${ai.errors.length})`);
+    const errLines = ai.errors.map((e) => e.line);
+    if (new Set(errLines).size !== errLines.length) err(mw, 'aiAnswer: dois erros na mesma linha');
+    ai.errors.forEach((e) => {
+      if (!Number.isInteger(e.line) || e.line < 1 || e.line > nLines) err(mw, `aiAnswer: erro plantado na linha ${e.line}, que não existe (1..${nLines})`);
+      else if (!ai.lines[e.line - 1].trim()) err(mw, `aiAnswer: erro plantado na linha ${e.line}, que está vazia`);
+      if (!e.why?.trim()) err(mw, `aiAnswer: erro da linha ${e.line} sem "why"`);
+    });
+
+    if (m.twists.length < 2 || m.twists.length > 4) err(mw, `twists precisa de 2 a 4 curvas (tem ${m.twists.length})`);
+    if (new Set(m.twists.map((t) => t.id)).size !== m.twists.length) err(mw, 'twists com ids repetidos');
+    m.twists.forEach((t) => { if (!SLUG.test(t.id)) err(mw, `twist "${t.id}" com id inválido`); });
+
+    if (m.teachBack.type !== 'aberta') err(mw, 'teachBack precisa ser uma questão aberta');
+    else checkQuestion(`${mw} teach-back`, m.teachBack);
+
+    const code = m.result.kind === 'code' ? (m.result as MissionCodeResult) : undefined;
+    if (code) {
+      if (ai.lang !== 'js') warn(mw, 'missão de código com aiAnswer em texto: a resposta plantada não será rodada');
+      const tagIds = code.tags.map((t) => t.id);
+      if (code.tags.length < 3) err(mw, 'result.tags precisa de ≥ 3 tipos de caso');
+      if (new Set(tagIds).size !== tagIds.length) err(mw, 'result.tags com ids repetidos');
+      code.tags.forEach((t) => { if (!t.hint?.trim()) err(mw, `tag "${t.id}" sem dica`); });
+      if (!/^[A-Za-z_$][\w$]*$/.test(code.functionName)) err(mw, `functionName inválido "${code.functionName}"`);
+    }
+
+    const seeds = validatorSeeds(opts.missionSeeds ?? 24);
+    const distinct = new Set<string>();
+    const stats: MissionStats = {
+      id: m.id, kind: m.result.kind, seeds: seeds.length, distinctParams: 0, cases: 0,
+      plantedErrors: ai.errors.length, twists: m.twists.length,
+    };
+    if (code && opts.runCode) { stats.referencePassed = 0; stats.aiFailedSeeds = 0; }
+    if (!code) stats.aiFailedSeeds = 0;
+    const reported = new Set<string>();
+    const once = (key: string, f: () => void) => { if (!reported.has(key)) { reported.add(key); f(); } };
+
+    for (const seed of seeds) {
+      const sw = `${mw} semente ${seed}`;
+      let p: MissionParams;
+      try {
+        p = paramsFor(m, seed);
+      } catch (e) {
+        err(sw, `params.generate lançou erro: ${String(e)}`);
+        continue;
+      }
+      // Semente determinística: gerar de novo dá o mesmo.
+      if (canon(p) !== canon(paramsFor(m, seed))) once('det', () => err(mw, 'params.generate não é determinístico para a mesma semente'));
+      distinct.add(canon(p));
+      for (const [k, v] of Object.entries(p)) {
+        if (!(typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v)))) once(`pv${k}`, () => err(mw, `parâmetro "${k}" não é texto nem número finito`));
+      }
+      for (const k of shownKeys) if (!(k in p)) once(`sk${k}`, () => err(mw, `params.shown usa "${k}", que o gerador não produz`));
+      const tpls = [
+        ...m.brief, m.deliverable, ai.intro, ...ai.lines, ...ai.errors.map((e) => e.why), ...m.twists.map((t) => t.text),
+        ...m.prompt.checks.flatMap((c) => [c.label, ...c.anyOf]),
+        ...(code ? [code.starter, code.reference] : []),
+      ];
+      for (const t of tpls) for (const k of templateKeys(t)) if (!(k in p)) once(`tk${k}`, () => err(mw, `modelo usa "{${k}}", que o gerador não produz`));
+
+      // Planejamento: objetivas válidas.
+      const plan = m.plan.questions(p);
+      if (plan.length < 3 || plan.length > 6) once('planN', () => err(mw, `plan precisa de 3 a 6 questões (tem ${plan.length})`));
+      plan.forEach((q, i) => {
+        if (q.type === 'aberta' || q.type === 'cenario') once(`planT${i}`, () => err(mw, `plan q${i + 1}: use só questões objetivas`));
+        checkQuestion(`${sw} plan q${i + 1}`, q);
+      });
+
+      // Revisão: correções válidas.
+      ai.errors.forEach((e) => {
+        const q = e.fix(p);
+        if (q.type !== 'mcq') once(`fix${e.line}`, () => err(mw, `fix da linha ${e.line} precisa ser mcq`));
+        checkQuestion(`${sw} correção da linha ${e.line}`, q);
+      });
+
+      // Curvas: objetivas + exatamente uma aberta curta.
+      for (const t of m.twists) {
+        const qs = t.questions(p);
+        const open = qs.filter((q) => q.type === 'aberta').length;
+        if (open !== 1) once(`tw1${t.id}`, () => err(mw, `curva "${t.id}" precisa de exatamente 1 aberta (tem ${open})`));
+        if (qs.length - open < 1) once(`tw2${t.id}`, () => err(mw, `curva "${t.id}" precisa de ≥ 1 questão objetiva`));
+        qs.forEach((q, i) => checkQuestion(`${sw} curva ${t.id} q${i + 1}`, q));
+      }
+
+      // Contexto copiável: não contém linhas da referência nem da resposta plantada.
+      const ctx = buildContext(m, p, seed);
+      const leak = [...(code ? fill(code.reference, p).split('\n') : []), ...ai.lines.map((l) => fill(l, p))]
+        .map((l) => l.trim())
+        .filter((l) => l.length >= 16)
+        .find((l) => ctx.includes(l));
+      if (leak) once('leak', () => err(mw, `"Copiar contexto" contém uma linha da referência/resposta plantada: "${leak}"`));
+
+      if (code) {
+        const cases = code.tests(p, missionRng(m, seed, 'testes'));
+        const again = code.tests(p, missionRng(m, seed, 'testes'));
+        if (canon(cases) !== canon(again)) once('tdet', () => err(mw, 'result.tests não é determinístico para a mesma semente'));
+        if (cases.length < 8 || cases.length > 60) once('tN', () => err(mw, `result.tests gerou ${cases.length} casos (use 8 a 60)`));
+        const tagIds = new Set(code.tags.map((t) => t.id));
+        const present = new Set(cases.map((c) => c.tag));
+        for (const t of tagIds) if (!present.has(t)) once(`tag${t}`, () => err(mw, `tipo de caso "${t}" ausente nos testes da semente ${seed}`));
+        cases.forEach((c, i) => {
+          if (!tagIds.has(c.tag)) once(`ut${c.tag}`, () => err(mw, `caso com tag desconhecida "${c.tag}"`));
+          const bad = code.validArgs(p, c.args);
+          if (bad) once(`va${i}`, () => err(sw, `caso ${i + 1} (${c.tag}) inválido: ${bad}`));
+          try {
+            if (canon(JSON.parse(JSON.stringify(c.args))) !== canon(c.args)) once(`js${i}`, () => err(sw, `caso ${i + 1}: args não são JSON puro`));
+          } catch {
+            once(`js${i}`, () => err(sw, `caso ${i + 1}: args não são JSON puro`));
+          }
+        });
+        stats.cases += cases.length;
+        let suite;
+        try {
+          suite = hiddenSuite(m as AiMission & { result: MissionCodeResult }, seed, p);
+        } catch (e) {
+          once('solve', () => err(sw, `result.solve lançou erro: ${String(e)}`));
+          continue;
+        }
+        if (opts.runCode) {
+          const timeout = code.timeoutMs ?? 2000;
+          const ref = opts.runCode(fill(code.reference, p), code.functionName, suite.args, timeout);
+          const g = gradeMessages(ref.msgs, suite, ref.timedOut);
+          stats.referencePassed! += g.passed;
+          if (g.passed !== g.total) {
+            once(`ref${seed}`, () => err(sw, `a solução de referência passou em ${g.passed}/${g.total} (falhou: ${g.failedTags.join(', ')}${g.message ? `; ${g.message}` : ''})`));
+          }
+          if (ai.lang === 'js') {
+            const run = opts.runCode(ai.lines.map((l) => fill(l, p)).join('\n'), code.functionName, suite.args, timeout);
+            const ga = gradeMessages(run.msgs, suite, run.timedOut);
+            if (ga.status === 'compile') once('aiCompile', () => err(mw, `a resposta plantada da IA nem compila (${ga.message}); ela deve rodar e falhar nos testes`));
+            if (ga.passed < ga.total) stats.aiFailedSeeds! += 1;
+            else once(`ai${seed}`, () => err(sw, 'a resposta plantada da IA passou em todos os testes ocultos (ela precisa FALHAR)'));
+          }
+        }
+      } else if (m.result.kind === 'design') {
+        const r = m.result;
+        if (r.passPercent !== undefined && (r.passPercent <= 0 || r.passPercent > 100)) once('rpp', () => err(mw, 'result.passPercent deve estar em 1..100'));
+        const qs = r.questions(p);
+        if (qs.length < 3 || qs.length > 10) once('rqN', () => err(mw, `result.questions precisa de 3 a 10 questões (tem ${qs.length})`));
+        qs.forEach((q, i) => {
+          if (q.type === 'aberta' || q.type === 'cenario') once(`rq${i}`, () => err(mw, `result q${i + 1}: use só questões objetivas`));
+          checkQuestion(`${sw} resultado q${i + 1}`, q);
+        });
+        stats.cases += qs.length;
+        const att = r.aiAttempt(p);
+        if (att.length !== qs.length) once('attN', () => err(mw, `aiAttempt tem ${att.length} respostas para ${qs.length} questões`));
+        else if (qs.some((q, i) => !isCorrect(q, att[i] as AnswerValue))) stats.aiFailedSeeds! += 1;
+        else once(`ai${seed}`, () => err(sw, 'a resposta plantada da IA acerta todo o resultado verificado (ela precisa FALHAR)'));
+      }
+    }
+    stats.distinctParams = distinct.size;
+    if (distinct.size < Math.min(4, seeds.length)) warn(mw, `só ${distinct.size} conjuntos de parâmetros diferentes em ${seeds.length} sementes`);
+    opts.onMissionStats?.(stats);
+  };
+
   for (const d of disciplines) {
     const dw = `disciplina ${d.id}`;
+    if (d.mission) checkMission(d, d.mission);
     if (!SLUG.test(d.id)) err(dw, 'id inválido (use slug a-z0-9-)');
     if (seenDisc.has(d.id)) err(dw, 'id de disciplina duplicado');
     seenDisc.add(d.id);

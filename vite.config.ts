@@ -1,8 +1,8 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-/** `src/content/<trilha>/(index|fN).ts` → chunk `trilha-<trilha>` (carregado sob demanda). */
-const TRACK_MODULE = /\/src\/content\/([a-z0-9-]+)\/(?:index|f\d+)\.ts$/;
+/** `src/content/<trilha>/(index|fN|missao).ts` → chunk `trilha-<trilha>` (carregado sob demanda). */
+const TRACK_MODULE = /\/src\/content\/([a-z0-9-]+)\/(?:index|f\d+|missao)\.ts$/;
 
 export default defineConfig({
   plugins: [react()],

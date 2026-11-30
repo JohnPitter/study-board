@@ -5,6 +5,7 @@ import { prefetchDiscipline } from '../content/loader';
 import { useProgress } from '../lib/progress';
 import { disciplineTotals, isChallengeUnlocked, lockReason, phaseLessonsDone, phaseState } from '../lib/unlock';
 import { getIcon } from '../ui/icons';
+import { MissionLink } from '../ui/MissionLink';
 import { PHASE_STATE_LABEL, PhaseDotContent } from '../ui/shell';
 import { NotFound } from './common';
 
@@ -32,7 +33,7 @@ export function DisciplinePage({ id }: { id: string }) {
       </section>
 
       <div className="phase-list">
-        {d.phases.map((ph, i) => {
+        {d.phases.flatMap((ph, i) => {
           const st = phaseState(p, ph.id);
           const ready = isReady(ph);
           const done = phaseLessonsDone(p, ph);
@@ -40,7 +41,7 @@ export function DisciplinePage({ id }: { id: string }) {
           const challengeOpen = isChallengeUnlocked(p, ph.id);
           const reason = st === 'locked' ? lockReason(p, ph.id) : undefined;
           const blocker = reason?.blocker ? getPhase(reason.blocker.id) : undefined;
-          return (
+          const block = (
             <section key={ph.id} id={ph.id} className={`card phase-block st-${st}`}>
               <div className="phase-block-head">
                 <span className="trail-dot"><PhaseDotContent state={st} number={i + 1} /></span>
@@ -108,6 +109,17 @@ export function DisciplinePage({ id }: { id: string }) {
               )}
             </section>
           );
+          // A Missão com IA entra logo depois da fase que a destrava (a primeira pronta).
+          if (d.mission && ready && d.phases.findIndex(isReady) === i) {
+            return [
+              block,
+              <section key="missao" id="missao" className="card phase-block is-mission" aria-label="Missão com IA">
+                <MissionLink d={d} p={p} variant="row" />
+                <p>{d.mission.summary}</p>
+              </section>,
+            ];
+          }
+          return [block];
         })}
       </div>
     </div>

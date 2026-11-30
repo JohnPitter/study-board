@@ -3,6 +3,7 @@ import { phase as f1 } from './f1';
 import { phase as f2 } from './f2';
 import { phase as f3 } from './f3';
 import { phase as f4 } from './f4';
+import { mission } from './missao';
 
 export const discipline: Discipline = {
   id: 'pensamento',
@@ -12,4 +13,5 @@ export const discipline: Discipline = {
   icon: 'brain',
   level: 'base',
   phases: [f1, f2, f3, f4],
+  mission,
 };

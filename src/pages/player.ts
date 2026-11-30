@@ -4,3 +4,4 @@
  */
 export { LessonView } from './LessonView';
 export { ChallengeView } from './ChallengeView';
+export { MissionView } from './mission/MissionView';

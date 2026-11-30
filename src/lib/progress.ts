@@ -13,6 +13,16 @@ export type LessonProgress = { done: boolean; lastStep: number };
 /** `last` = nota da última tentativa (campo novo; progresso antigo usa `best`). */
 export type ChallengeProgress = { best: number; passed: boolean; attempts: number; last: number };
 
+/**
+ * "Missão com IA": `seed` da tentativa atual (vazia = ainda não começou), nº de tentativas
+ * ENTREGUES, melhor/última nota e se já foi aprovada alguma vez. O rascunho (texto, código,
+ * respostas) fica em outra chave (`MISSION_DRAFT_PREFIX + id`) para não regravar o progresso a cada tecla.
+ */
+export type MissionProgress = { seed: string; attempts: number; best: number; last: number; passed: boolean };
+
+/** Prefixo das chaves de rascunho das missões no localStorage. */
+export const MISSION_DRAFT_PREFIX = `${STORAGE_KEY}:missao:`;
+
 /** Resposta salva de uma questão `aberta`/`cenario` (texto, critérios marcados, decisões). */
 export type SavedAnswer = { value: OpenAnswer | ScenarioAnswer; correct: boolean; at: number };
 
@@ -25,13 +35,15 @@ export type Progress = {
    * no JSON: progresso antigo sem ele continua válido.
    */
   answers: Record<string, SavedAnswer>;
+  /** Missões com IA por id (campo novo e opcional no JSON). */
+  missions: Record<string, MissionProgress>;
   freeMode: boolean;
   /** `undefined` = segue `prefers-color-scheme` (ninguém escolheu ainda). */
   theme?: Theme;
   last?: { lessonId: string; step: number };
 };
 
-const empty = (): Progress => ({ lessons: {}, challenges: {}, answers: {}, freeMode: false });
+const empty = (): Progress => ({ lessons: {}, challenges: {}, answers: {}, missions: {}, freeMode: false });
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -82,6 +94,19 @@ export function sanitize(raw: unknown): Progress {
     for (const [k, v] of Object.entries(raw.answers)) {
       const a = sanitizeAnswer(v);
       if (a) p.answers[k] = a;
+    }
+  }
+  if (isObj(raw.missions)) {
+    for (const [id, v] of Object.entries(raw.missions)) {
+      if (!isObj(v)) continue;
+      const best = Math.min(100, Math.max(0, num(v.best)));
+      p.missions[id] = {
+        seed: typeof v.seed === 'string' && /^[A-Z0-9]{1,16}$/.test(v.seed) ? v.seed : '',
+        attempts: Math.max(0, Math.floor(num(v.attempts))),
+        best,
+        last: Math.min(100, Math.max(0, num(v.last, best))),
+        passed: v.passed === true,
+      };
     }
   }
   p.freeMode = raw.freeMode === true;
@@ -178,6 +203,38 @@ export function saveAnswer(key: string, value: OpenAnswer | ScenarioAnswer, corr
   commit({ ...state, answers: { ...state.answers, [key]: { value, correct, at: Date.now() } } });
 }
 
+const NO_MISSION: MissionProgress = { seed: '', attempts: 0, best: 0, last: 0, passed: false };
+
+/** Começa (ou recomeça) uma missão com a semente dada. */
+export function startMission(id: string, seed: string) {
+  const cur = state.missions[id] ?? NO_MISSION;
+  commit({ ...state, missions: { ...state.missions, [id]: { ...cur, seed } } });
+}
+
+/** Registra uma tentativa ENTREGUE de missão (nota 0..100). */
+export function recordMission(id: string, score: number, passed: boolean) {
+  const cur = state.missions[id] ?? NO_MISSION;
+  const s = Math.min(100, Math.max(0, Math.round(score)));
+  commit({
+    ...state,
+    missions: { ...state.missions, [id]: { ...cur, attempts: cur.attempts + 1, best: Math.max(cur.best, s), last: s, passed: cur.passed || passed } },
+  });
+}
+
+/** Apaga os rascunhos de todas as missões (ou de uma). */
+export function clearMissionDrafts(id?: string) {
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(MISSION_DRAFT_PREFIX) && (!id || k === MISSION_DRAFT_PREFIX + id)) keys.push(k);
+    }
+    keys.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    /* armazenamento indisponível */
+  }
+}
+
 export function setFreeMode(on: boolean) {
   commit({ ...state, freeMode: on });
 }
@@ -188,5 +245,6 @@ export function setTheme(theme: Theme) {
 
 /** Apaga lições, desafios e "último lugar". Mantém o tema escolhido. */
 export function resetProgress() {
+  clearMissionDrafts();
   commit({ ...empty(), theme: state.theme });
 }

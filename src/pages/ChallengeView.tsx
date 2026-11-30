@@ -12,7 +12,7 @@ import { Crumbs } from './common';
 /* Tela do desafio já com as questões carregadas (vai no chunk "player"). */
 type Stage = 'intro' | 'running' | 'result';
 
-function ScoreRing({ percent, passed }: { percent: number; passed: boolean }) {
+export function ScoreRing({ percent, passed }: { percent: number; passed: boolean }) {
   const r = 62;
   const c = 2 * Math.PI * r;
   const [shown, setShown] = useState(0);

@@ -281,3 +281,202 @@ Ids únicos (disciplina, fase, lição) e no formato slug; fase pronta com ≥ 1
 `cenario`: `start` e todo `next` existem; cada nó tem `choices` **ou** `ending` (nunca os dois, nunca nenhum); sem
 ciclos; pontos inteiros 0..3; feedback em toda opção; `passPoints` ≤ melhor pontuação alcançável e > pior; visuais
 dos nós conferidos como os do palco. Avisos: nós inalcançáveis, < 2 desfechos, caminho mais longo fora de 4–7 decisões.
+
+## Missão com IA (`AiMission`)
+
+Cada trilha tem uma missão: um problema maior que o aluno resolve **com** a IA, montado para que copiar e colar
+não baste. Há duas referências completas:
+
+- `src/content/pensamento/missao.ts`, com código;
+- `src/content/system-design/missao.ts`, sem código.
+
+O contrato, com JSDoc, está em `src/content/types.ts` (`AiMission` e os tipos `Mission*`), e o motor puro fica em
+`src/lib/missions.ts`.
+
+### Onde escrever
+
+1. Crie `src/content/<trilha>/missao.ts` exportando `export const mission: AiMission = { … }`.
+2. Em `src/content/<trilha>/index.ts`, importe com `import { mission } from './missao';` e inclua `mission,` na
+   `Discipline`.
+3. Rode `npm run check`. Ele regenera o manifesto, e só os metadados da missão vão para o chunk principal.
+4. Rode `npm run validate`.
+
+O conteúdo da missão fica no chunk da trilha, porque `vite.config.ts` já reconhece `missao.ts`.
+
+A missão abre quando o aluno passa no desafio da **primeira fase pronta** da trilha, ou no modo livre. Ela aparece
+no mapa, na página da trilha e em `#/desafios`, na rota `#/m/<trilha>`.
+
+### As etapas e o que cada campo alimenta
+
+| Etapa | Campo | Conta na nota como |
+|---|---|---|
+| Regras e parâmetros | `params.generate(rng)` + `params.shown` | não conta |
+| 1. Planejar (antes da IA) | `plan.questions(p)`, com 3–6 objetivas | `plan` |
+| 2. Prompt como entrega | `prompt.checks` (conferência automática) + `prompt.rubric` (autoavaliação, 3–6 critérios) | dentro de `plan` |
+| 3. Resultado verificado | `result`: em `code`, testes ocultos no Web Worker; em `design`, numéricas e estruturais | `result` (precisa passar) |
+| 4. Revisar a IA | `aiAnswer.lines` + `aiAnswer.errors` (linha, tipo, `why`, `fix(p)` em mcq) | `review` |
+| 5. Curva | `twists` (2–4; o app sorteia 1 pela semente), com objetivas e exatamente 1 `aberta` | `curve` |
+| 6. Teach-back | `teachBack` (`aberta`, rubrica + autoavaliação) | `teach` |
+
+Os pesos padrão são `{ plan: 15, result: 35, review: 25, curve: 15, teach: 10 }`, e `weights` é opcional. A
+aprovação exige as duas coisas:
+
+- nota ponderada de pelo menos `passPercent` (padrão 70);
+- etapa de resultado aprovada.
+
+Quem reprova refaz a missão com uma semente nova.
+
+### Regras de escrita
+
+- **Tudo que depende da semente vem de `p`.** Nos textos, `{chave}` mostra o valor cru e `{chave|n}` mostra o
+  número em pt-BR. Funções recebem `p`.
+- **Use só chaves públicas no texto que o aluno copia.** `brief`, `deliverable` e `shown[].format` só podem usar as
+  chaves de `shown` e as citadas nos seus `format`. Chaves internas, como gabaritos e valores da IA, ficam fora.
+- **`prompt.checks[].anyOf`:** lista os trechos que contam como "citou". A comparação ignora acentos, separador de
+  milhar e diferenças de espaço. O app também cobra tamanho mínimo e recusa prompt que copia o enunciado.
+- **`aiAnswer`:**
+  - tem 4–30 linhas;
+  - tem 2–6 erros, em linhas distintas que existem;
+  - os erros são de tipos variados: `estimativa`, `consistencia`, `alucinacao`, `tradeoff`, `borda`,
+    `complexidade`, `logica`;
+  - a resposta precisa **parecer plausível** e errar de um jeito que os testes ou as questões de resultado peguem.
+- **Missão `code`:**
+  - `tests(p, rng)` gera 8–60 casos JSON com `tags`, e todas as tags declaradas aparecem;
+  - `solve(p, args)` é o oráculo TS, e o resultado esperado nunca vai para o Worker;
+  - `reference` é a solução em JS (template);
+  - `aiAnswer.lines`, com `lang: 'js'`, precisa compilar e falhar em pelo menos 1 caso;
+  - o aluno só vê "passou X de N" e o tipo do caso que falhou.
+- **Missão `design`:**
+  - `questions(p)` tem 3–10 objetivas; use `numeric` com `tolerancePercent` nas estimativas;
+  - `aiAttempt(p)` é o que a IA plantada responderia, e ela precisa errar pelo menos uma.
+
+### Exemplo completo (sem código)
+
+```ts
+import type { AiMission, MissionParams } from '../types';
+
+const n = (p: MissionParams, k: string) => p[k] as number;
+
+export const mission: AiMission = {
+  id: 'exemplo-missao', // sempre '<trilha>-missao'
+  title: 'Missão com IA: fila da padaria',
+  summary: 'Dimensione com a IA o atendimento de uma padaria e ache os erros de conta dela.',
+  minutes: 30,
+  params: {
+    generate: (rng) => {
+      const clientes = rng.pick([120, 180, 240]); // por hora, no pico
+      const minutos = rng.pick([2, 3, 4]); // por atendimento
+      const caixas = Math.ceil((clientes * minutos) / 60) + 1;
+      return { clientes, minutos, caixas, aiCaixas: Math.ceil(clientes / minutos) };
+    },
+    shown: [
+      { key: 'clientes', label: 'Clientes por hora no pico', format: '{clientes|n}' },
+      { key: 'minutos', label: 'Tempo por atendimento', format: '{minutos} min' },
+    ],
+  },
+  brief: ['No pico chegam {clientes|n} clientes por hora, e cada atendimento leva {minutos} min. Deixe 1 caixa de reserva.'],
+  deliverable: 'Quantos caixas abrir no pico, com a conta.',
+  plan: {
+    intro: 'Antes de abrir a IA, decida como fazer a conta.',
+    questions: () => [
+      { type: 'mcq', prompt: 'Minutos de trabalho por hora no pico =', options: ['clientes × minutos', 'clientes ÷ minutos'], answer: 0, explanation: '…' },
+      { type: 'mcq', prompt: 'Um caixa trabalha quantos minutos por hora?', options: ['60', '100'], answer: 0, explanation: '…' },
+      { type: 'mcq', prompt: 'O número de caixas arredonda para…', options: ['cima', 'baixo'], answer: 0, explanation: '…' },
+    ],
+  },
+  prompt: {
+    intro: 'Escreva o pedido para a IA com os números da sua semente.',
+    checks: [
+      { label: 'Cita os clientes ({clientes|n})', anyOf: ['{clientes}'] },
+      { label: 'Pede para mostrar a conta', anyOf: ['conta', 'mostre'] },
+    ],
+    rubric: [{ criterion: 'Traz os números' }, { criterion: 'Define o critério de aceite' }, { criterion: 'Pede para ver as contas' }],
+  },
+  result: {
+    kind: 'design',
+    intro: 'Entregue o número de caixas e as escolhas.',
+    questions: (p) => [
+      { type: 'numeric', prompt: 'Caixas no pico (com reserva)?', answer: n(p, 'caixas'), explanation: '…' },
+      { type: 'mcq', prompt: 'A reserva serve para…', options: ['cobrir a falha ou a pausa de um caixa', 'enfeitar a loja'], answer: 0, explanation: '…' },
+      { type: 'mcq', prompt: 'Dimensiona-se pelo…', options: ['pico', 'movimento médio'], answer: 0, explanation: '…' },
+    ],
+    aiAttempt: (p) => [{ type: 'numeric', text: String(n(p, 'aiCaixas')) }, { type: 'mcq', choice: 0 }, { type: 'mcq', choice: 0 }],
+  },
+  aiAnswer: {
+    intro: 'Claro! Segue o cálculo:',
+    lang: 'text',
+    lines: [
+      'São {clientes|n} clientes por hora.',
+      'Caixas = {clientes|n} ÷ {minutos} = {aiCaixas} caixas.',
+      'Não precisa de reserva: caixa nunca para.',
+      'Pronto, é só abrir os caixas.',
+    ],
+    errors: [
+      {
+        line: 2, kind: 'estimativa', why: 'Dividiu em vez de multiplicar e esqueceu os 60 min da hora.',
+        fix: (p) => ({ type: 'mcq', prompt: 'Qual é a conta certa?', options: [`${n(p, 'caixas')} caixas`, `${n(p, 'aiCaixas')} caixas`], answer: 0, explanation: '…' }),
+      },
+      {
+        line: 3, kind: 'tradeoff', why: 'Sem reserva, uma pausa derruba o atendimento.',
+        fix: () => ({ type: 'mcq', prompt: 'E a reserva?', options: ['Manter 1 caixa de reserva', 'Tirar a reserva'], answer: 0, explanation: '…' }),
+      },
+    ],
+  },
+  twists: [
+    {
+      id: 'promocao', title: 'Promoção', text: 'Com a promoção, os clientes por hora dobram.',
+      questions: (p) => [
+        { type: 'numeric', prompt: 'Quantos caixas agora?', answer: Math.ceil((n(p, 'clientes') * 2 * n(p, 'minutos')) / 60) + 1, explanation: '…' },
+        { type: 'aberta', prompt: 'O que muda no atendimento?', minChars: 60, rubric: [{ criterion: 'Cita o número novo' }, { criterion: 'Diz o que muda na operação' }, { criterion: 'Cita um custo ou risco' }], modelAnswer: ['…'], explanation: '…' },
+      ],
+    },
+    {
+      id: 'pix', title: 'Pix', text: 'Com Pix, cada atendimento leva 1 min a menos.',
+      questions: (p) => [
+        { type: 'numeric', prompt: 'Quantos caixas agora?', answer: Math.ceil((n(p, 'clientes') * (n(p, 'minutos') - 1)) / 60) + 1, explanation: '…' },
+        { type: 'aberta', prompt: 'Vale a pena incentivar o Pix?', minChars: 60, rubric: [{ criterion: 'Cita o número novo' }, { criterion: 'Diz o que muda na operação' }, { criterion: 'Cita um custo ou risco' }], modelAnswer: ['…'], explanation: '…' },
+      ],
+    },
+  ],
+  teachBack: {
+    type: 'aberta',
+    prompt: 'Explique a conta para o dono da padaria, com suas palavras.',
+    minChars: 200,
+    rubric: [{ criterion: 'Mostra a conta' }, { criterion: 'Explica por que ter reserva' }, { criterion: 'Diz uma premissa que mudaria o número' }],
+    modelAnswer: ['…'],
+    explanation: '…',
+  },
+};
+```
+
+Numa missão **com código**, `result` passa a ser `{ kind: 'code', functionName, signature, starter, tags,
+tests(p, rng), validArgs(p, args), solve(p, args), reference }`, e `aiAnswer` usa `lang: 'js'`. O modelo é
+`src/content/pensamento/missao.ts`.
+
+### O que o validador confere nas missões
+
+O validador roda cada missão com **24 sementes determinísticas**.
+
+Em toda missão:
+
+- os parâmetros são determinísticos, e toda chave `{…}` existe;
+- o plano tem 3–6 objetivas;
+- as rubricas têm 3–6 critérios;
+- o `fix` de cada erro é uma `mcq` válida;
+- cada curva tem exatamente 1 `aberta` e pelo menos 1 objetiva;
+- o contexto copiável não vaza a referência nem as linhas da IA;
+- `aiAnswer` tem 4–30 linhas e 2–6 erros, em linhas distintas que existem;
+- há 2–4 curvas, com ids únicos;
+- dá aviso se a semente gerar menos de 4 conjuntos de parâmetros distintos.
+
+Em missões `code`:
+
+- os geradores são determinísticos;
+- há 8–60 casos JSON válidos para `validArgs`, e todas as tags são cobertas;
+- a **referência passa em 100% dos casos**, rodada no mesmo harness do Worker, com timeout;
+- **a IA plantada compila e falha**.
+
+Em missões `design`:
+
+- há 3–10 objetivas;
+- `aiAttempt` tem o tamanho certo e erra pelo menos uma.

@@ -1383,3 +1383,56 @@ a.lesson-row:hover { border-color: var(--edge); }
 /* Texto de questão/opção: palavras longas (identificadores, URLs) quebram em vez de alargar a coluna. */
 .q-prompt, .q-option, .q-feedback, .result-list li, .step-body, .callout { overflow-wrap: anywhere; }
 .q-option > span:last-child { min-width: 0; }
+
+/* =================================================================== */
+/* Missão com IA: nó no mapa, linha na trilha, cards em #/desafios      */
+/* =================================================================== */
+.mission-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1.5px dashed var(--t-fg);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: inherit;
+  text-decoration: none;
+  min-width: 0;
+  transition: transform 140ms var(--ease), box-shadow 140ms var(--ease), background-color 160ms var(--ease);
+}
+.mission-link:hover { transform: translate(-1px, -2px); box-shadow: var(--pop-sm); background: var(--t-bg); }
+.mission-link.ms-st-passed { border-style: solid; background: var(--t-bg); }
+.mission-link.ms-st-locked { border-color: var(--border-strong); }
+.mission-dot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 14px;
+  border: 1.5px solid var(--edge);
+  background: var(--t-bg);
+  color: var(--t-ink);
+  box-shadow: var(--pop-sm);
+  transform: rotate(-4deg);
+}
+.mission-dot svg { width: 22px; height: 22px; }
+.ms-st-passed .mission-dot { background: var(--t-mid); }
+.ms-st-locked .mission-dot { background: var(--surface-sunk); color: var(--muted); }
+.mission-text { display: grid; gap: 1px; min-width: 0; flex: 1; }
+.mission-title { font-weight: 700; font-size: 14.5px; line-height: 1.3; overflow-wrap: anywhere; }
+.mission-link .trail-state, .mission-link .trail-meta { overflow-wrap: anywhere; }
+.mission-go { width: 16px; height: 16px; flex: none; color: var(--muted); }
+.mission-link.is-trail { margin-top: 10px; max-width: 520px; }
+.mission-link.is-row { width: 100%; }
+.phase-block.is-mission { padding: 14px; border-color: var(--t-fg); }
+.phase-block.is-mission .mission-link { border: 0; padding: 4px; background: transparent; }
+.phase-block.is-mission .mission-link:hover { box-shadow: none; transform: none; }
+.phase-block.is-mission p { font-size: 13.5px; color: var(--text-2); margin: 4px 4px 0 62px; line-height: 1.5; }
+@media (max-width: 560px) { .phase-block.is-mission p { margin-left: 4px; } }
+.ch-missions { display: grid; gap: 12px; }
+.ch-missions .ch-item { border-style: dashed; border-color: var(--t-fg); }
+.ch-missions .ch-item.st-passed { border-style: solid; }
+.ch-missions .ch-item.st-locked { border-color: var(--border-strong); }
+.ch-mission-note { font-size: 13px; color: var(--muted); }

@@ -168,3 +168,30 @@ export function lessonDoneCta(p: Progress, lessonId: string): LessonDoneCta | un
   if (phase.challenge && isReady(phase)) return { kind: 'retake', href: `#/c/${phase.id}`, label: 'Refazer o desafio' };
   return undefined;
 }
+
+/* ---- Missão com IA ---- */
+
+export type MissionState = 'locked' | 'available' | 'in-progress' | 'passed' | 'failed';
+
+/** Fase cujo desafio abre a missão da trilha: a primeira fase pronta. */
+export function missionGatePhase(d: Discipline): Phase | undefined {
+  return d.phases.find(isReady);
+}
+
+/** A missão abre quando o desafio da primeira fase pronta foi aprovado (ou no modo livre). */
+export function isMissionUnlocked(p: Progress, d: Discipline): boolean {
+  if (!d.mission) return false;
+  if (p.freeMode) return true;
+  const gate = missionGatePhase(d);
+  return !gate || isChallengePassed(p, gate);
+}
+
+export function missionState(p: Progress, d: Discipline): MissionState {
+  if (!d.mission) return 'locked';
+  const rec = p.missions[d.mission.id];
+  if (rec?.passed) return 'passed';
+  if (!isMissionUnlocked(p, d)) return 'locked';
+  if (rec && rec.attempts > 0) return 'failed';
+  if (rec?.seed) return 'in-progress';
+  return 'available';
+}
