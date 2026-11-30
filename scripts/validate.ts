@@ -95,6 +95,7 @@ for (const s of missionStats) {
   ];
   if (s.referencePassed !== undefined) parts.push(`referência passou ${s.referencePassed}/${s.cases}`);
   if (s.aiFailedSeeds !== undefined) parts.push(`IA plantada falhou em ${s.aiFailedSeeds}/${s.seeds} sementes`);
+  if (s.slowSeeds !== undefined) parts.push(`solução lenta estourou o tempo em ${s.slowTimedOut}/${s.slowSeeds} sementes`);
   parts.push(`${s.plantedErrors} erros plantados em linhas existentes`, `${s.twists} curvas`);
   console.log(`missão ${s.id} [${s.kind}]: ${parts.join(' · ')}`);
 }

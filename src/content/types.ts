@@ -736,6 +736,12 @@ export type MissionCodeResult = {
    * dos testes ocultos para várias sementes. Nunca é exibida.
    */
   reference: MissionTemplate;
+  /**
+   * Opcional: solução CORRETA, mas lenta (ex.: varredura O(n²)), em JS (modelo). SÓ para o
+   * validador, que exige, em poucas sementes, que ela acerte todos os casos pequenos e
+   * estoure o tempo na suíte completa: prova que o teste grande cobra a complexidade.
+   */
+  slowReference?: MissionTemplate;
   /** Tempo máximo da execução de todos os testes, em ms. Padrão: 2000. */
   timeoutMs?: number;
 };

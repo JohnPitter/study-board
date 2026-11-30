@@ -647,7 +647,22 @@ export const manifest: DisciplineMeta[] = [
           ]
         }
       }
-    ]
+    ],
+    "mission": {
+      "id": "algoritmos-missao",
+      "title": "Missão com IA: escalonador de tarefas",
+      "summary": "Escolha a estrutura certa, peça à IA um escalonador de tarefas por prioridade e confira se ele aguenta dezenas de milhares de tarefas.",
+      "minutes": 45,
+      "kind": "code",
+      "passPercent": 70,
+      "weights": {
+        "plan": 15,
+        "result": 35,
+        "review": 25,
+        "curve": 15,
+        "teach": 10
+      }
+    }
   },
   {
     "id": "system-design",
@@ -1439,7 +1454,22 @@ export const manifest: DisciplineMeta[] = [
           ]
         }
       }
-    ]
+    ],
+    "mission": {
+      "id": "solucao-problemas-missao",
+      "title": "Missão com IA: plantão nos logs",
+      "summary": "Analise logs reais de um incidente (fora de ordem, com lixo e retries em tempestade), ache a rota mais lenta e o minuto do pico, e confira o código da IA.",
+      "minutes": 45,
+      "kind": "code",
+      "passPercent": 70,
+      "weights": {
+        "plan": 15,
+        "result": 35,
+        "review": 25,
+        "curve": 15,
+        "teach": 10
+      }
+    }
   },
   {
     "id": "arquitetura",
@@ -1673,7 +1703,22 @@ export const manifest: DisciplineMeta[] = [
           ]
         }
       }
-    ]
+    ],
+    "mission": {
+      "id": "arquitetura-missao",
+      "title": "Missão com IA: ADR de uma loja que cresceu",
+      "summary": "Use a IA para comparar três caminhos arquiteturais com os números do seu caso, ache os erros de custo e de trade-off dela e registre a decisão.",
+      "minutes": 45,
+      "kind": "design",
+      "passPercent": 70,
+      "weights": {
+        "plan": 15,
+        "result": 35,
+        "review": 25,
+        "curve": 15,
+        "teach": 10
+      }
+    }
   },
   {
     "id": "lideranca",
@@ -1906,7 +1951,22 @@ export const manifest: DisciplineMeta[] = [
           ]
         }
       }
-    ]
+    ],
+    "mission": {
+      "id": "lideranca-missao",
+      "title": "Missão com IA: proposta de um programa de estabilidade",
+      "summary": "Prepare com a IA uma RFC com ROI e um plano de influência, e ache os erros de conta, de alinhamento e de métrica dela.",
+      "minutes": 40,
+      "kind": "design",
+      "passPercent": 70,
+      "weights": {
+        "plan": 15,
+        "result": 35,
+        "review": 25,
+        "curve": 15,
+        "teach": 10
+      }
+    }
   },
   {
     "id": "jogo-de-cintura",
@@ -2136,6 +2196,21 @@ export const manifest: DisciplineMeta[] = [
           ]
         }
       }
-    ]
+    ],
+    "mission": {
+      "id": "jogo-de-cintura-missao",
+      "title": "Missão com IA: sexta, 10h, e dois pedidos em conflito",
+      "summary": "Use a IA como parceira de brainstorm numa semana apertada, escolha só as ideias que respeitam segurança e ética e ache as gambiarras, promessas e culpas que ela sugere.",
+      "minutes": 35,
+      "kind": "design",
+      "passPercent": 70,
+      "weights": {
+        "plan": 15,
+        "result": 35,
+        "review": 25,
+        "curve": 15,
+        "teach": 10
+      }
+    }
   }
 ];

@@ -332,6 +332,9 @@ Quem reprova refaz a missão com uma semente nova.
   número em pt-BR. Funções recebem `p`.
 - **Use só chaves públicas no texto que o aluno copia.** `brief`, `deliverable` e `shown[].format` só podem usar as
   chaves de `shown` e as citadas nos seus `format`. Chaves internas, como gabaritos e valores da IA, ficam fora.
+- **Opções embaralhadas:** na missão, as opções de `mcq` e `multi` aparecem numa ordem embaralhada pela semente
+  (a resposta continua no índice original). Pode deixar a certa no índice 0, mas nenhuma opção nem explicação pode
+  depender da posição ("a primeira", "a última", "todas as anteriores").
 - **`prompt.checks[].anyOf`:** lista os trechos que contam como "citou". A comparação ignora acentos, separador de
   milhar e diferenças de espaço. O app também cobra tamanho mínimo e recusa prompt que copia o enunciado.
 - **`aiAnswer`:**
@@ -345,6 +348,10 @@ Quem reprova refaz a missão com uma semente nova.
   - `solve(p, args)` é o oráculo TS, e o resultado esperado nunca vai para o Worker;
   - `reference` é a solução em JS (template);
   - `aiAnswer.lines`, com `lang: 'js'`, precisa compilar e falhar em pelo menos 1 caso;
+  - aplicando a correção de cada erro plantado, o código da IA deve passar: linha errada sem erro plantado
+    desconta ponto de quem a marca;
+  - `slowReference` (opcional) é uma solução correta, mas lenta (ex.: O(n²)); declare-a quando a missão cobra
+    desempenho, para o validador provar que o caso grande pega a complexidade;
   - o aluno só vê "passou X de N" e o tipo do caso que falhou.
 - **Missão `design`:**
   - `questions(p)` tem 3–10 objetivas; use `numeric` com `tolerancePercent` nas estimativas;
@@ -474,7 +481,9 @@ Em missões `code`:
 - os geradores são determinísticos;
 - há 8–60 casos JSON válidos para `validArgs`, e todas as tags são cobertas;
 - a **referência passa em 100% dos casos**, rodada no mesmo harness do Worker, com timeout;
-- **a IA plantada compila e falha**.
+- **a IA plantada compila e falha**: primeiro nos casos pequenos (JSON até 50.000 caracteres); só se ela passar
+  neles a suíte completa roda, com o tempo cheio;
+- com `slowReference`, em 2 sementes: ela acerta os casos pequenos e estoura o tempo na suíte completa.
 
 Em missões `design`:
 

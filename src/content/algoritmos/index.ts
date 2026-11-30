@@ -7,6 +7,7 @@ import { phase as f5 } from './f5';
 import { phase as f6 } from './f6';
 import { phase as f7 } from './f7';
 import { phase as f8 } from './f8';
+import { mission } from './missao';
 
 export const discipline: Discipline = {
   id: 'algoritmos',
@@ -15,4 +16,5 @@ export const discipline: Discipline = {
   color: 'violet',
   icon: 'binary',
   phases: [f1, f2, f3, f4, f5, f6, f7, f8],
+  mission,
 };

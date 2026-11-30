@@ -39,6 +39,28 @@ function hash(s: string): number {
 
 /**
  * Permutação determinística dos índices 0..n-1 a partir de uma semente.
+ * Pode devolver a identidade (cada posição é igualmente provável): é a que embaralha
+ * opções de múltipla escolha, em que "nunca na ordem original" viciaria a posição certa.
+ */
+export function seededPermutation(n: number, seed: string): number[] {
+  const idx = Array.from({ length: n }, (_, i) => i);
+  let h = hash(`perm|${seed}`) || 1;
+  const rand = () => {
+    h ^= h << 13; h >>>= 0;
+    h ^= h >>> 17;
+    h ^= h << 5; h >>>= 0;
+    return h / 4294967296;
+  };
+  for (let k = 0; k < 4; k++) rand(); // aquece: sementes parecidas não começam parecidas
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [idx[i], idx[j]] = [idx[j], idx[i]];
+  }
+  return idx;
+}
+
+/**
+ * Permutação determinística dos índices 0..n-1 a partir de uma semente.
  * Nunca devolve a identidade (para n ≥ 2).
  */
 export function shuffledIndices(n: number, seed: string): number[] {

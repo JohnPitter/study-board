@@ -1,7 +1,7 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import { ArrowDown, ArrowUp, Check, CircleCheck, CircleX, X } from 'lucide-react';
 import type { OpenQuestion, Question, ScenarioQuestion } from '../content/types';
-import { isCorrect, shuffledIndices, type AnswerValue } from '../lib/text';
+import { isCorrect, seededPermutation, shuffledIndices, type AnswerValue } from '../lib/text';
 import { CodeBlock, highlightLine, splitLines } from './highlight';
 import { renderInline } from './RichText';
 import { OpenView, ScenarioView } from './ExerciseViews';
@@ -35,6 +35,12 @@ type Props = {
   initial?: AnswerValue;
   /** Só `aberta`/`cenario`: mostra "Refazer" depois de responder. */
   retryable?: boolean;
+  /**
+   * Só `mcq`/`multi`: mostra as opções numa ordem embaralhada pela `seed` (determinística).
+   * A resposta continua nos índices originais (`choice`/`choices`), então nota, rascunho e
+   * gabarito não mudam. Usado nas missões, cujo conteúdo põe a certa sempre na mesma posição.
+   */
+  shuffleOptions?: boolean;
 };
 
 export function QuestionView(props: Props) {
@@ -44,13 +50,19 @@ export function QuestionView(props: Props) {
   return <ClosedQuestionView {...props} question={q} />;
 }
 
-function ClosedQuestionView({ question: q, seed, onAnswered, compact }: Props & { question: ClosedQuestion }) {
+function ClosedQuestionView({ question: q, seed, onAnswered, compact, shuffleOptions }: Props & { question: ClosedQuestion }) {
   const [submitted, setSubmitted] = useState<null | boolean>(null);
   const [choice, setChoice] = useState<number | null>(null);
   const [choices, setChoices] = useState<number[]>([]);
   const [text, setText] = useState('');
   const initialOrder = useMemo(() => (q.type === 'order' ? shuffledIndices(q.items.length, seed + q.prompt) : []), [q, seed]);
   const [order, setOrder] = useState<number[]>(initialOrder);
+  // Ordem de exibição das opções (posição na tela → índice original).
+  const nOpts = q.type === 'mcq' || q.type === 'multi' ? q.options.length : 0;
+  const shown = useMemo(
+    () => (shuffleOptions && nOpts > 1 ? seededPermutation(nOpts, `${seed}|${q.prompt}`) : Array.from({ length: nOpts }, (_, i) => i)),
+    [shuffleOptions, nOpts, seed, q.prompt],
+  );
   const [line, setLine] = useState<number | null>(null);
 
   const done = submitted !== null;
@@ -101,7 +113,8 @@ function ClosedQuestionView({ question: q, seed, onAnswered, compact }: Props & 
 
       {q.type === 'mcq' && (
         <div className="q-options" role="radiogroup">
-          {q.options.map((o, i) => {
+          {shown.map((i, pos) => {
+            const o = q.options[i];
             const st = done ? (i === q.answer ? ' is-correct' : i === choice ? ' is-wrong' : '') : choice === i ? ' is-selected' : '';
             return (
               <button
@@ -114,7 +127,7 @@ function ClosedQuestionView({ question: q, seed, onAnswered, compact }: Props & 
                 disabled={done}
               >
                 <span className="q-marker round">
-                  {done && i === q.answer ? <Check /> : done && i === choice ? <X /> : LETTERS[i]}
+                  {done && i === q.answer ? <Check /> : done && i === choice ? <X /> : LETTERS[pos]}
                 </span>
                 <span>{renderInline(o)}</span>
               </button>
@@ -125,7 +138,8 @@ function ClosedQuestionView({ question: q, seed, onAnswered, compact }: Props & 
 
       {q.type === 'multi' && (
         <div className="q-options" role="group">
-          {q.options.map((o, i) => {
+          {shown.map((i) => {
+            const o = q.options[i];
             const picked = choices.includes(i);
             const right = q.answers.includes(i);
             const st = done

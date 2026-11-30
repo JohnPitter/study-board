@@ -7,7 +7,7 @@ import { passCriteriaOf, scenarioRange } from '../lib/exercises';
 import { isCorrect, type AnswerValue } from '../lib/text';
 import {
   buildContext, canon, fill, gradeMessages, hiddenSuite, missionRng, paramsFor, templateKeys, validatorSeeds,
-  type HarnessMessage,
+  type HarnessMessage, type HiddenSuite,
 } from '../lib/missions';
 
 export type Issue = { level: 'error' | 'warning'; where: string; message: string };
@@ -29,7 +29,21 @@ export type MissionStats = {
   aiFailedSeeds?: number;
   plantedErrors: number;
   twists: number;
+  /** Sementes em que `slowReference` estourou o tempo (código com solução lenta declarada). */
+  slowTimedOut?: number;
+  /** Sementes em que `slowReference` foi rodada. */
+  slowSeeds?: number;
 };
+
+/** Caso "pequeno" (rodado antes, sem o custo do caso gigante de desempenho): JSON até este tamanho. */
+const SMALL_CASE_CHARS = 50_000;
+/** Em quantas sementes a solução lenta (`slowReference`) é conferida (cada uma paga o timeout). */
+const SLOW_SEEDS = 2;
+
+function subSuite(s: HiddenSuite, keep: (i: number) => boolean): HiddenSuite {
+  const idx = s.args.map((_, i) => i).filter(keep);
+  return { args: idx.map((i) => s.args[i]), tags: idx.map((i) => s.tags[i]), expected: idx.map((i) => s.expected[i]) };
+}
 
 export type ValidateOptions = {
   /** Nomes de ícone válidos. Se omitido, ícones não são conferidos. */
@@ -356,6 +370,7 @@ export function validateContent(disciplines: Discipline[], opts: ValidateOptions
       plantedErrors: ai.errors.length, twists: m.twists.length,
     };
     if (code && opts.runCode) { stats.referencePassed = 0; stats.aiFailedSeeds = 0; }
+    if (code?.slowReference && opts.runCode) { stats.slowTimedOut = 0; stats.slowSeeds = Math.min(SLOW_SEEDS, seeds.length); }
     if (!code) stats.aiFailedSeeds = 0;
     const reported = new Set<string>();
     const once = (key: string, f: () => void) => { if (!reported.has(key)) { reported.add(key); f(); } };
@@ -379,7 +394,7 @@ export function validateContent(disciplines: Discipline[], opts: ValidateOptions
       const tpls = [
         ...m.brief, m.deliverable, ai.intro, ...ai.lines, ...ai.errors.map((e) => e.why), ...m.twists.map((t) => t.text),
         ...m.prompt.checks.flatMap((c) => [c.label, ...c.anyOf]),
-        ...(code ? [code.starter, code.reference] : []),
+        ...(code ? [code.starter, code.reference, ...(code.slowReference ? [code.slowReference] : [])] : []),
       ];
       for (const t of tpls) for (const k of templateKeys(t)) if (!(k in p)) once(`tk${k}`, () => err(mw, `modelo usa "{${k}}", que o gerador não produz`));
 
@@ -409,7 +424,11 @@ export function validateContent(disciplines: Discipline[], opts: ValidateOptions
 
       // Contexto copiável: não contém linhas da referência nem da resposta plantada.
       const ctx = buildContext(m, p, seed);
-      const leak = [...(code ? fill(code.reference, p).split('\n') : []), ...ai.lines.map((l) => fill(l, p))]
+      const leak = [
+        ...(code ? fill(code.reference, p).split('\n') : []),
+        ...(code?.slowReference ? fill(code.slowReference, p).split('\n') : []),
+        ...ai.lines.map((l) => fill(l, p)),
+      ]
         .map((l) => l.trim())
         .filter((l) => l.length >= 16)
         .find((l) => ctx.includes(l));
@@ -449,12 +468,35 @@ export function validateContent(disciplines: Discipline[], opts: ValidateOptions
           if (g.passed !== g.total) {
             once(`ref${seed}`, () => err(sw, `a solução de referência passou em ${g.passed}/${g.total} (falhou: ${g.failedTags.join(', ')}${g.message ? `; ${g.message}` : ''})`));
           }
+          // Casos pequenos (sem os gigantes de desempenho): rodam rápido mesmo com código O(n²).
+          const small = subSuite(suite, (i) => JSON.stringify(suite.args[i]).length <= SMALL_CASE_CHARS);
           if (ai.lang === 'js') {
-            const run = opts.runCode(ai.lines.map((l) => fill(l, p)).join('\n'), code.functionName, suite.args, timeout);
-            const ga = gradeMessages(run.msgs, suite, run.timedOut);
+            const aiCode = ai.lines.map((l) => fill(l, p)).join('\n');
+            // 1º os casos pequenos: se a IA já erra (saída errada ou exceção, sem estourar o tempo), a
+            // invariante "compila e falha" está provada sem pagar o timeout do caso grande. Senão,
+            // a suíte completa com o tempo cheio decide, como antes.
+            const runS = opts.runCode(aiCode, code.functionName, small.args, timeout);
+            let ga = gradeMessages(runS.msgs, small, runS.timedOut);
+            if (ga.status !== 'compile' && (ga.status === 'timeout' || ga.passed === ga.total)) {
+              const run = opts.runCode(aiCode, code.functionName, suite.args, timeout);
+              ga = gradeMessages(run.msgs, suite, run.timedOut);
+            }
             if (ga.status === 'compile') once('aiCompile', () => err(mw, `a resposta plantada da IA nem compila (${ga.message}); ela deve rodar e falhar nos testes`));
             if (ga.passed < ga.total) stats.aiFailedSeeds! += 1;
             else once(`ai${seed}`, () => err(sw, 'a resposta plantada da IA passou em todos os testes ocultos (ela precisa FALHAR)'));
+          }
+          // Solução correta mas lenta: acerta os casos pequenos e estoura o tempo na suíte completa.
+          if (code.slowReference && seeds.indexOf(seed) < SLOW_SEEDS) {
+            const slowCode = fill(code.slowReference, p);
+            const rs = opts.runCode(slowCode, code.functionName, small.args, timeout);
+            const gs = gradeMessages(rs.msgs, small, rs.timedOut);
+            if (gs.status !== 'ok' || gs.passed !== gs.total) {
+              once(`slowS${seed}`, () => err(sw, `slowReference errou casos pequenos (${gs.passed}/${gs.total}; ${gs.failedTags.join(', ')}${gs.message ? `; ${gs.message}` : ''}): ela precisa ser correta`));
+            }
+            const rf = opts.runCode(slowCode, code.functionName, suite.args, timeout);
+            const gf = gradeMessages(rf.msgs, suite, rf.timedOut);
+            if (gf.status === 'timeout') stats.slowTimedOut = (stats.slowTimedOut ?? 0) + 1;
+            else once(`slowF${seed}`, () => err(sw, `slowReference terminou dentro de ${timeout} ms (${gf.passed}/${gf.total}): o teste grande não cobra a complexidade`));
           }
         }
       } else if (m.result.kind === 'design') {

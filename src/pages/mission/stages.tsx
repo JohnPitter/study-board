@@ -100,6 +100,7 @@ export function QuestionSeq({
                   key={`${seedKey}-${i}`}
                   question={q}
                   seed={`${seedKey}-${i}`}
+                  shuffleOptions
                   initial={a?.value}
                   onAnswered={(ok, value) => {
                     onAnswer(i, { correct: ok, value });
