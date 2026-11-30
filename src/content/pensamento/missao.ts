@@ -148,7 +148,7 @@ export const mission: AiMission = {
             'Mesa com mais de 10 pessoas',
           ],
           answers: [0, 1, 2, 3],
-          explanation: 'As quatro primeiras mudam o resultado e estão escritas nas regras (sozinho paga tudo; ausente é ignorado; vazia devolve `{}`; “a partir de” inclui o próprio mínimo). Acento e mesa grande não pedem regra nova: o mesmo código resolve.',
+          explanation: 'Aniversariante sozinho, aniversariante ausente, lista vazia e consumo igual ao mínimo mudam o resultado e estão escritos nas regras (sozinho paga tudo; ausente é ignorado; vazia devolve `{}`; “a partir de” inclui o próprio mínimo). Acento e mesa grande não pedem regra nova: o mesmo código resolve.',
         },
         {
           type: 'order',
