@@ -484,6 +484,8 @@ Em missões `code`:
 - **a IA plantada compila e falha**: primeiro nos casos pequenos (JSON até 50.000 caracteres); só se ela passar
   neles a suíte completa roda, com o tempo cheio;
 - com `slowReference`, em 2 sementes: ela acerta os casos pequenos e estoura o tempo na suíte completa.
+- cada missão de código é percorrida numa worker thread própria (o resto, na principal): mantenha o caso de
+  desempenho no tamanho que a referência resolve em poucas centenas de ms, senão o `npm run validate` passa de ~30 s.
 
 Em missões `design`:
 

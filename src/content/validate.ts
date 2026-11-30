@@ -40,6 +40,37 @@ const SMALL_CASE_CHARS = 50_000;
 /** Em quantas sementes a solução lenta (`slowReference`) é conferida (cada uma paga o timeout). */
 const SLOW_SEEDS = 2;
 
+/**
+ * Mesmo veredito que comparar `canon(JSON.parse(JSON.stringify(v)))` com `canon(v)`, sem serializar duas vezes
+ * (os casos de desempenho têm megabytes): só texto, booleano, null, número finito, arrays sem buracos e
+ * objetos sem `toJSON`, sem ciclos.
+ */
+function isPureJson(v: unknown, stack: object[] = []): boolean {
+  if (v === null) return true;
+  switch (typeof v) {
+    case 'string':
+    case 'boolean':
+      return true;
+    case 'number':
+      return Number.isFinite(v);
+    case 'object':
+      break;
+    default:
+      return false;
+  }
+  const o = v as Record<string, unknown>;
+  if (stack.includes(o) || typeof o.toJSON === 'function') return false;
+  stack.push(o);
+  let ok = true;
+  if (Array.isArray(o)) {
+    for (let i = 0; ok && i < o.length; i++) ok = i in o && isPureJson(o[i], stack);
+  } else {
+    for (const k of Object.keys(o)) if (!(ok = isPureJson(o[k], stack))) break;
+  }
+  stack.pop();
+  return ok;
+}
+
 function subSuite(s: HiddenSuite, keep: (i: number) => boolean): HiddenSuite {
   const idx = s.args.map((_, i) => i).filter(keep);
   return { args: idx.map((i) => s.args[i]), tags: idx.map((i) => s.tags[i]), expected: idx.map((i) => s.expected[i]) };
@@ -54,6 +85,11 @@ export type ValidateOptions = {
   missionSeeds?: number;
   /** Recebe o resumo de cada missão validada. */
   onMissionStats?: (s: MissionStats) => void;
+  /**
+   * Se dado, só estas missões percorrem as sementes (as outras ficam nas checagens estáticas e não emitem
+   * resumo). Serve para dividir o trabalho entre threads: cada missão é percorrida em exatamente uma delas.
+   */
+  seedMissions?: ReadonlySet<string>;
 };
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -363,6 +399,7 @@ export function validateContent(disciplines: Discipline[], opts: ValidateOptions
       if (!/^[A-Za-z_$][\w$]*$/.test(code.functionName)) err(mw, `functionName inválido "${code.functionName}"`);
     }
 
+    if (opts.seedMissions && !opts.seedMissions.has(m.id)) return;
     const seeds = validatorSeeds(opts.missionSeeds ?? 24);
     const distinct = new Set<string>();
     const stats: MissionStats = {
@@ -437,7 +474,10 @@ export function validateContent(disciplines: Discipline[], opts: ValidateOptions
       if (code) {
         const cases = code.tests(p, missionRng(m, seed, 'testes'));
         const again = code.tests(p, missionRng(m, seed, 'testes'));
-        if (canon(cases) !== canon(again)) once('tdet', () => err(mw, 'result.tests não é determinístico para a mesma semente'));
+        // Com tudo em JSON puro, comparar o JSON (nativo, rápido) é tão estrito quanto `canon`.
+        const pure = cases.map((c) => isPureJson(c.args));
+        const same = pure.every(Boolean) && again.every((c) => isPureJson(c.args)) ? JSON.stringify(cases) === JSON.stringify(again) : canon(cases) === canon(again);
+        if (!same) once('tdet', () => err(mw, 'result.tests não é determinístico para a mesma semente'));
         if (cases.length < 8 || cases.length > 60) once('tN', () => err(mw, `result.tests gerou ${cases.length} casos (use 8 a 60)`));
         const tagIds = new Set(code.tags.map((t) => t.id));
         const present = new Set(cases.map((c) => c.tag));
@@ -446,16 +486,12 @@ export function validateContent(disciplines: Discipline[], opts: ValidateOptions
           if (!tagIds.has(c.tag)) once(`ut${c.tag}`, () => err(mw, `caso com tag desconhecida "${c.tag}"`));
           const bad = code.validArgs(p, c.args);
           if (bad) once(`va${i}`, () => err(sw, `caso ${i + 1} (${c.tag}) inválido: ${bad}`));
-          try {
-            if (canon(JSON.parse(JSON.stringify(c.args))) !== canon(c.args)) once(`js${i}`, () => err(sw, `caso ${i + 1}: args não são JSON puro`));
-          } catch {
-            once(`js${i}`, () => err(sw, `caso ${i + 1}: args não são JSON puro`));
-          }
+          if (!pure[i]) once(`js${i}`, () => err(sw, `caso ${i + 1}: args não são JSON puro`));
         });
         stats.cases += cases.length;
         let suite;
         try {
-          suite = hiddenSuite(m as AiMission & { result: MissionCodeResult }, seed, p);
+          suite = hiddenSuite(m as AiMission & { result: MissionCodeResult }, seed, p, cases);
         } catch (e) {
           once('solve', () => err(sw, `result.solve lançou erro: ${String(e)}`));
           continue;

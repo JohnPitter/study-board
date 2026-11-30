@@ -4,7 +4,9 @@ import type { AiMission, MissionParams, MissionRng, MissionTestCase } from '../t
  * MISSÃO COM IA — Solução de Problemas: "Plantão: achar a causa nos logs".
  * Missão de CÓDIGO: o aluno entrega `analisarLogs(linhas)` em JS. O app roda contra logs gerados pela
  * semente: fora de ordem, com linhas malformadas, empates, percentil em posição exata e uma
- * "tempestade de retry" (o mesmo request id repetido dezenas de vezes).
+ * "tempestade de retry" (o mesmo request id repetido dezenas de vezes). O teste "grande" é um dia inteiro de
+ * tráfego (dezenas de milhares de linhas, milhares de rotas): agrupar numa passada passa com folga, e refazer
+ * o filtro da lista para cada rota estoura o tempo. `slowReference` prova isso no validador.
  */
 
 const num = (p: MissionParams, k: string) => p[k] as number;
@@ -132,6 +134,48 @@ function quebrar(p: MissionParams, r: Reg, tipo: number): string {
   }
 }
 
+const PREFIXOS = ['/produto', '/pedido', '/cliente', '/carrinho', '/loja', '/cupom', '/avaliacao', '/entrega'];
+const DIA_MS = 86_400_000;
+
+/**
+ * Um dia inteiro de tráfego: dezenas de milhares de linhas, milhares de rotas (o caminho leva um id),
+ * erros de fundo espalhados pelo dia, um incidente com tempestade de retries e um pouco de lixo.
+ * Agrupar numa passada leva centenas de ms; refazer `filter`/`sort` para cada rota (rotas × linhas,
+ * centenas de milhões de checagens) estoura o tempo.
+ */
+function diaInteiro(rng: MissionRng, p: MissionParams, id: () => string): string[] {
+  const sep = String(p.sep);
+  const W = num(p, 'janelaMs');
+  const n = rng.int(90_000, 99_000);
+  const nRotas = rng.int(8000, 9000);
+  const rotas: string[] = [];
+  const vistas = new Set<string>();
+  while (rotas.length < nRotas) {
+    const r = `${rng.pick(PREFIXOS)}/${rng.int(1, 99_999)}`;
+    if (!vistas.has(r)) { vistas.add(r); rotas.push(r); }
+  }
+  const origem = BASE_EPOCH + rng.int(1, 30) * DIA_MS; // meia-noite (UTC) de um dia de janeiro
+  const incidente = origem + rng.int(8 * 60, 20 * 60) * 60_000; // começa num minuto cheio (múltiplo da janela)
+  const presos = Array.from({ length: rng.int(150, 250) }, () => id());
+  const linhas: string[] = [];
+  for (let i = 0; i < n; i++) {
+    const rota = rotas[rng.int(0, nRotas - 1)];
+    const lat = rng.int(15, 220) + (rng.next() < 0.06 ? rng.int(400, 4000) : 0);
+    if (rng.next() < 0.04) {
+      // Tempestade: pedidos presos tentando de novo ao longo de 3 janelas.
+      linhas.push([incidente + rng.int(0, 3 * W - 1), rota, rng.pick([502, 503, 504]), lat, rng.pick(presos)].join(sep));
+    } else {
+      const status = rng.next() < 0.02 ? rng.pick([500, 502, 503, 504]) : rng.pick([200, 200, 200, 201, 204, 304, 404]);
+      linhas.push([origem + rng.int(0, DIA_MS - 1), rota, status, lat, id()].join(sep));
+    }
+  }
+  for (let i = 0; i < 200; i++) {
+    linhas.push(quebrar(p, { ts: origem + rng.int(0, DIA_MS - 1), rota: rng.pick(rotas), status: 500, lat: rng.int(15, 220), id: id() }, i));
+  }
+  linhas.push('', '   ');
+  return rng.shuffle(linhas);
+}
+
 export const mission: AiMission = {
   id: 'solucao-problemas-missao',
   title: 'Missão com IA: plantão nos logs',
@@ -182,13 +226,14 @@ export const mission: AiMission = {
 
   brief: [
     'Quinta, 14h: o checkout ficou lento e o plantão recebeu um arquivo de logs de vários servidores. Escreva `analisarLogs(linhas)`, que aponta a **rota mais lenta**, a **janela com mais erros** e os **ids** para rastrear esses erros.',
+    '**Volume:** o arquivo real cobre **um dia inteiro** de tráfego: dezenas de milhares de linhas e **milhares de rotas** diferentes (o caminho leva um id, como `/produto/48213`). O app dá **2 segundos** para todos os testes juntos: pense no custo de cada passo antes de aceitar o código.',
     '**Formato:** cada linha tem 5 campos separados por {sepNome} ({sep}): `epochMs{sep}rota{sep}status{sep}latenciaMs{sep}requestId`. As linhas **não vêm em ordem** (vários servidores gravam em paralelo), e o `requestId` se repete quando o cliente tenta de novo.',
     '**Linha válida:** exatamente 5 campos; `epochMs` e `latenciaMs` são inteiros ≥ 0 e `status` é um inteiro de 100 a 599, todos só com dígitos (sem espaços, sinal, ponto ou unidade); `rota` e `requestId` não são vazios. As pontas da linha podem ter espaços ou quebra de linha: ignore-os. Linha em branco é ignorada e **não** conta. Qualquer outra linha é **malformada**: não entra nas contas e é contada.',
     '**Rota mais lenta:** para cada rota com **pelo menos {minAmostras}** linhas válidas, calcule o p{pct} da latência pelo método da posição (ranking): ordene em ordem crescente e pegue o item na posição ⌈{pct} × n ÷ 100⌉ (a primeira posição é a 1). Vence a rota com o maior valor; se empatar, a que vier primeiro em ordem alfabética simples dos códigos de caractere (`a < b`).',
     '**Pico de erros:** erro é `status >= 500`. As janelas são fixas, alinhadas ao zero: a janela de um instante começa em `floor(epochMs ÷ janela) × janela`, com janela de {janelaMs|n} ms. O pico é a janela com **mais linhas de erro**; empate vai para a janela mais antiga.',
     '**Saída:** um objeto `{ rota, p, amostras, picoInicio, picoErros, idsErro, malformadas }`. `idsErro` lista os requestIds **distintos** com erro na janela do pico, em ordem alfabética simples. Sem rota elegível: `rota` e `p` são `null` e `amostras` é 0. Sem nenhum erro: `picoInicio` é `null`, `picoErros` é 0 e `idsErro` é `[]`. A função não pode alterar a lista recebida.',
   ],
-  deliverable: 'O código JavaScript da função `analisarLogs`, que o app roda contra logs ocultos (desordenados, com lixo, empates e uma tempestade de retries).',
+  deliverable: 'O código JavaScript da função `analisarLogs`, que o app roda contra logs ocultos (desordenados, com lixo, empates, uma tempestade de retries e um dia inteiro de tráfego).',
 
   plan: {
     intro: 'Antes de abrir a IA, decida como vai investigar: que contas fazer à mão, que linhas descartar e que armadilhas cobrar dela. Estas respostas viram o seu critério de aceite.',
@@ -249,12 +294,24 @@ export const mission: AiMission = {
           answer: 0,
           explanation: 'O volume de linhas mostra o tamanho da tempestade; os ids distintos mostram quantos pedidos de verdade estão sofrendo. Uma lista de ids repetidos não ajuda a rastrear nada.',
         },
+        {
+          type: 'mcq',
+          prompt: 'O arquivo real tem um dia inteiro de tráfego: cerca de **95 mil** linhas e **8,5 mil** rotas. Qual plano faz menos trabalho com esse volume?',
+          options: [
+            'Uma passada só: juntar as latências num `Map` por rota e os erros num `Map` por janela; depois ordenar cada rota uma vez',
+            'Para cada rota distinta, filtrar a lista inteira de linhas e ordenar o que sobrou',
+            'Para cada janela que teve erro, filtrar a lista inteira de linhas e contar os erros dela',
+            'Guardar os ids num array e conferir com `includes` antes de cada inserção',
+          ],
+          answer: 0,
+          explanation: 'Filtrar a lista inteira para cada rota são 8,5 mil × 95 mil ≈ 800 milhões de checagens (segundos em JavaScript). Filtrar para cada janela também multiplica: um dia tem milhares de janelas. `includes` percorre o array a cada inserção, então o custo cresce com o quadrado do número de ids. Agrupar numa passada custa O(n), e ordenar cada rota uma vez soma O(n log n) no total.',
+        },
       ];
     },
   },
 
   prompt: {
-    intro: 'Agora a IA entra. Escreva o pedido com as regras da sua semente. Em vez de só pedir o código, peça que ela **liste as armadilhas** (linhas lixo, empates, posição do percentil, retries repetidos) e proponha testes para cada uma antes de escrever a função.',
+    intro: 'Agora a IA entra. Escreva o pedido com as regras da sua semente. Em vez de só pedir o código, peça que ela **liste as armadilhas** (linhas lixo, empates, posição do percentil, retries repetidos, o volume de um dia inteiro) e proponha testes para cada uma antes de escrever a função.',
     placeholder: 'Ex.: Quero em JavaScript a função analisarLogs(linhas). Formato da linha: … Linhas malformadas são… Percentil: … Janela de … Antes do código, liste as armadilhas e proponha testes de borda…',
     minChars: 260,
     checks: [
@@ -266,6 +323,7 @@ export const mission: AiMission = {
       { label: 'Descreve o formato com o separador ({sepNome})', anyOf: ['{sep}', '{sepNome}'] },
       { label: 'Trata linhas malformadas', anyOf: ['malformad', 'inválid', 'invalid', 'corromp', 'lixo'] },
       { label: 'Pede testes ou casos de borda', anyOf: ['teste', 'caso de borda', 'casos de borda', 'casos limite'] },
+      { label: 'Avisa do volume (um dia inteiro, milhares de rotas)', anyOf: ['dia inteiro', 'milhares', 'mil linhas', 'volume', 'desempenho', 'performance', 'complexidade', 'O(n)', 'uma passada', 'uma só passada'] },
     ],
     rubric: [
       { criterion: 'Define o formato da linha, o que é "malformada" e como contar' },
@@ -273,6 +331,7 @@ export const mission: AiMission = {
       { criterion: 'Diz como desempatar rotas e janelas' },
       { criterion: 'Cobra o caso de retries repetidos e de logs fora de ordem' },
       { criterion: 'Pede para a IA listar as armadilhas e propor testes antes de codar' },
+      { criterion: 'Avisa do volume e cobra uma passada só', hint: 'Ex.: "são dezenas de milhares de linhas e milhares de rotas: agrupe com Map, sem filtrar a lista para cada rota".' },
     ],
   },
 
@@ -300,7 +359,7 @@ export const mission: AiMission = {
       { id: 'sem-erros', hint: 'Nenhuma linha com status ≥ 500.' },
       { id: 'vazia', hint: 'Nenhuma linha.' },
       { id: 'so-lixo', hint: 'Só linhas malformadas e em branco.' },
-      { id: 'grande', hint: 'Milhares de linhas.' },
+      { id: 'grande', hint: 'Um dia inteiro de logs: dezenas de milhares de linhas, milhares de rotas, um pouco de lixo e um incidente. Se estourou o tempo, procure trabalho repetido: filtrar a lista inteira para cada rota multiplica rotas × linhas; agrupe numa passada só.' },
     ],
     tests: (p, rng) => {
       const sep = String(p.sep);
@@ -411,11 +470,7 @@ export const mission: AiMission = {
         const base = { ts: BASE_EPOCH, rota: '/x', status: 500, lat: 10, id: id() };
         add('so-lixo', [quebrar(p, base, 0), '', quebrar(p, base, 3), quebrar(p, base, 4), '   ', quebrar(p, base, 6), quebrar(p, base, 9)]);
       }
-      {
-        const id = idGen(rng);
-        const regs = logsValidos(rng, id, { n: rng.int(3500, 4500), rotas: rotasN(6), spanMs: 30 * W, erroPct: 3, origem: janela0() });
-        add('grande', embaralhar(rng, p, regs));
-      }
+      add('grande', diaInteiro(rng, p, idGen(rng)));
       return cases;
     },
     validArgs: (p, args) => {
@@ -468,6 +523,46 @@ export const mission: AiMission = {
       '    picoInicio: pico ? pico.inicio : null,',
       '    picoErros: pico ? pico.n : 0,',
       '    idsErro: pico ? Array.from(pico.ids).sort() : [],',
+      '    malformadas,',
+      '  };',
+      '}',
+    ].join('\n'),
+    // Correta, mas refaz o filtro da lista inteira para cada rota (rotas × linhas): estoura no dia inteiro.
+    slowReference: [
+      'function analisarLogs(linhas) {',
+      '  const inteiro = /^[0-9]+$/;',
+      '  const validas = [];',
+      '  let malformadas = 0;',
+      '  for (const bruta of linhas) {',
+      '    const linha = bruta.trim();',
+      '    if (linha === "") continue;',
+      "    const c = linha.split('{sep}');",
+      '    const ok = c.length === 5 && inteiro.test(c[0]) && inteiro.test(c[2]) && inteiro.test(c[3]) && c[1] !== "" && c[4] !== "";',
+      '    if (!ok || Number(c[2]) < 100 || Number(c[2]) > 599) { malformadas++; continue; }',
+      '    validas.push({ ts: Number(c[0]), rota: c[1], status: Number(c[2]), lat: Number(c[3]), id: c[4] });',
+      '  }',
+      '  const rotas = [...new Set(validas.map((r) => r.rota))];',
+      '  let pior = null;',
+      '  for (const rota of rotas) {',
+      '    const v = validas.filter((r) => r.rota === rota).map((r) => r.lat).sort((a, b) => a - b);',
+      '    if (v.length < {minAmostras}) continue;',
+      '    const valor = v[Math.ceil({pct} * v.length / 100) - 1];',
+      '    if (pior === null || valor > pior.p || (valor === pior.p && rota < pior.rota)) pior = { rota, p: valor, amostras: v.length };',
+      '  }',
+      '  const erros = validas.filter((r) => r.status >= 500);',
+      '  const janela = (r) => Math.floor(r.ts / {janelaMs}) * {janelaMs};',
+      '  const cont = new Map();',
+      '  for (const r of erros) cont.set(janela(r), (cont.get(janela(r)) || 0) + 1);',
+      '  let pico = null;',
+      '  for (const [ini, n] of cont) if (pico === null || n > pico.n || (n === pico.n && ini < pico.ini)) pico = { ini, n };',
+      '  const ids = pico ? [...new Set(erros.filter((r) => janela(r) === pico.ini).map((r) => r.id))].sort() : [];',
+      '  return {',
+      '    rota: pior ? pior.rota : null,',
+      '    p: pior ? pior.p : null,',
+      '    amostras: pior ? pior.amostras : 0,',
+      '    picoInicio: pico ? pico.ini : null,',
+      '    picoErros: pico ? pico.n : 0,',
+      '    idsErro: ids,',
       '    malformadas,',
       '  };',
       '}',

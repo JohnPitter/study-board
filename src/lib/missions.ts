@@ -298,9 +298,14 @@ export const canon: (v: unknown) => string = new Function(`${HARNESS_SOURCE}\nre
 /** Casos de teste + saídas esperadas (canonizadas) de uma semente. Fica na página: o worker só recebe as entradas. */
 export type HiddenSuite = { args: unknown[][]; tags: string[]; expected: string[] };
 
-export function hiddenSuite(m: AiMission & { result: MissionCodeResult }, seed: string, p = paramsFor(m, seed)): HiddenSuite {
+/** `cases`: os casos já gerados para esta semente e estes parâmetros (o validador reaproveita os que conferiu). */
+export function hiddenSuite(
+  m: AiMission & { result: MissionCodeResult },
+  seed: string,
+  p = paramsFor(m, seed),
+  cases = m.result.tests(p, missionRng(m, seed, 'testes')),
+): HiddenSuite {
   const r = m.result;
-  const cases = r.tests(p, missionRng(m, seed, 'testes'));
   return {
     args: cases.map((c) => c.args),
     tags: cases.map((c) => c.tag),
