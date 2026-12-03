@@ -6,7 +6,9 @@
  *    maiúsculas: `True` ≠ `true`) com o `answer` daquela linguagem (ou um dos `accept`);
  *  - questões `bugline`: confere que a linha do bug existe e não está em branco em cada linguagem;
  *  - `--missions`: roda a referência de cada linguagem das missões de código pelo MODO LOCAL
- *    (arquivo de entrada → programa completo → uma linha por caso) em algumas sementes.
+ *    (arquivo de entrada → programa completo → uma linha por caso) em algumas sementes. Inclui as
+ *    etapas de código do Projeto final; `--project` roda só elas. No projeto, o esqueleto (starter)
+ *    de cada linguagem também precisa compilar e rodar (sai 0, uma linha por caso).
  *
  * Convenção dos trechos (o que o tradutor escreve): veja "Código em 4 linguagens" no CONTENT_GUIDE.
  *  - Java: comandos soltos viram o corpo do `main`; métodos/classes/records na coluna 0 viram membros
@@ -21,6 +23,7 @@
  *   npm run verify-langs -- --phase pensamento-f1
  *   npm run verify-langs -- --track algoritmos --lang java
  *   npm run verify-langs -- --missions [--seeds 3] [--track pensamento]
+ *   npm run verify-langs -- --project [--seeds 3]
  *   npm run verify-langs -- --emit-local pensamento-missao <SEMENTE> <pasta>
  *
  * Tempo: cada item tem tempo limite (--item-timeout, padrão 20 s); a execução inteira para em 9 min.
@@ -30,10 +33,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { disciplines } from '../src/content/full';
-import type { AiMission, CodeLang, Discipline, MissionCodeResult, MissionLocalSpec, PerLang } from '../src/content/types';
+import type { CodeLang, Discipline, MissionCodeResult, MissionLocalSpec, PerLang } from '../src/content/types';
 import { detectSourceLang, isPerLang, LANG_INFO, LANGS, langsOf, resolve } from '../src/lib/langs';
 import { buildLocalInput, expectedLocalLines, fillProgram, gradeLocalOutput, localFileName } from '../src/lib/localMode';
-import { fill, gradeMessages, hiddenSuite, paramsFor, validatorSeeds, type HarnessMessage } from '../src/lib/missions';
+import { fill, gradeMessages, hiddenSuite, paramsFor, validatorSeeds, type HarnessMessage, type ParamSource } from '../src/lib/missions';
+import { codeStages } from '../src/content/projeto';
 import { PY_HARNESS } from '../src/lib/pyrunner';
 import { questionSamples } from '../src/dev/samples';
 
@@ -53,7 +57,8 @@ const ONLY_LANG = opt('--lang') as CodeLang | undefined;
 const ITEM_TIMEOUT = Number(opt('--item-timeout') ?? 20) * 1000;
 const SEEDS = Number(opt('--seeds') ?? 3);
 const DEADLINE = Date.now() + 9 * 60 * 1000;
-const WITH_MISSIONS = has('--missions');
+const ONLY_PROJECT = has('--project');
+const WITH_MISSIONS = has('--missions') || ONLY_PROJECT;
 const ONLY_MISSIONS = WITH_MISSIONS && !ONLY_PHASE && !has('--questions');
 
 if (ONLY_LANG && !LANGS.includes(ONLY_LANG)) {
@@ -380,21 +385,29 @@ function matches(out: string, want: string): boolean {
 /* Missões (modo local)                                                */
 /* ------------------------------------------------------------------ */
 
-type CodeMission = AiMission & { result: MissionCodeResult & { local: MissionLocalSpec } };
+/** Missão de código com modo local (ou etapa de código do Projeto final: mesmo formato). */
+type CodeMission = ParamSource & { result: MissionCodeResult & { local: MissionLocalSpec }; project?: boolean };
 
 function codeMissions(): CodeMission[] {
-  return disciplines
-    .filter((d) => !ONLY_TRACK || d.id === ONLY_TRACK)
-    .map((d) => d.mission)
-    .filter((m): m is CodeMission => !!m && m.result.kind === 'code' && !!(m.result as MissionCodeResult).local);
+  const missions = ONLY_PROJECT
+    ? []
+    : disciplines
+        .filter((d) => !ONLY_TRACK || d.id === ONLY_TRACK)
+        .map((d) => d.mission)
+        .filter((m): m is CodeMission & NonNullable<Discipline['mission']> => !!m && m.result.kind === 'code' && !!(m.result as MissionCodeResult).local);
+  const stages = codeStages()
+    .filter((s) => ONLY_PROJECT || !ONLY_TRACK || s.track === ONLY_TRACK)
+    .map((s): CodeMission => ({ id: s.id, params: s.params, result: s.result, project: true }));
+  return [...missions, ...stages];
 }
 
-function missionProgram(m: CodeMission, seed: string, lang: CodeLang) {
+function missionProgram(m: CodeMission, seed: string, lang: CodeLang, code: 'reference' | 'starter' = 'reference') {
   const r = m.result;
   const p = paramsFor(m, seed);
   const suite = hiddenSuite(m, seed, p);
   const cases = suite.args.map((args, i) => ({ tag: suite.tags[i], args }));
-  const ref = isPerLang(r.reference) ? r.reference[lang] : lang === 'javascript' ? r.reference : undefined;
+  const src = r[code];
+  const ref = isPerLang(src) ? src[lang] : lang === 'javascript' ? src : undefined;
   const main = isPerLang(r.local.main) ? r.local.main[lang] : lang === 'javascript' ? r.local.main : undefined;
   return {
     p,
@@ -504,6 +517,7 @@ function main(): void {
     const jobs: Job[] = [];
     const meta = new Map<string, { m: CodeMission; seed: string; lang: CodeLang; expected: string[]; tags: string[] }>();
     const missing: string[] = [];
+    const starters = new Map<string, { m: CodeMission; lang: CodeLang; lines: number }>();
     for (const m of codeMissions()) {
       for (const lang of langs) {
         for (const seed of seeds) {
@@ -514,12 +528,32 @@ function main(): void {
           write(inFile, input);
           jobs.push({ id, lang, code: program, args: [inFile] });
           meta.set(id, { m, seed, lang, expected, tags: suite.tags });
+          // Projeto: o esqueleto também compila e roda (na primeira semente), com uma linha por caso.
+          if (m.project && seed === seeds[0]) {
+            const st = missionProgram(m, seed, lang, 'starter').program;
+            if (!st) { missing.push(`${m.id} esqueleto [${LANG_INFO[lang].label}]`); continue; }
+            const sid = `${id}_esqueleto`;
+            jobs.push({ id: sid, lang, code: st, args: [inFile] });
+            starters.set(sid, { m, lang, lines: expected.length });
+          }
         }
       }
     }
     console.log(`Missões (modo local): ${jobs.length} execuções · sementes ${seeds.join(', ')}`);
     const results = runAll(jobs);
     for (const j of jobs) {
+      const st = starters.get(j.id);
+      if (st) {
+        const r = results.get(j.id);
+        const n = r ? r.out.replace(/\r\n?/g, '\n').split('\n').filter((l) => l.trim() !== '').length : 0;
+        const label = `${st.m.id} esqueleto [${LANG_INFO[st.lang].label}]`;
+        if (r && r.ok && n === st.lines) console.log(`  ok    ${label}: compila, roda e imprime ${n} linhas`);
+        else {
+          failures++;
+          console.log(`  FALHA ${label}: ${!r ? 'não rodou' : r.timedOut ? 'tempo esgotado' : !r.ok ? `erro: ${r.err.trim().split('\n').slice(-4).join(' | ')}` : `imprimiu ${n} linhas (esperado ${st.lines})`}`);
+        }
+        continue;
+      }
       const { m, seed, lang, expected, tags } = meta.get(j.id)!;
       const r = results.get(j.id);
       const g = r && r.ok ? gradeLocalOutput(r.out, expected, tags) : undefined;

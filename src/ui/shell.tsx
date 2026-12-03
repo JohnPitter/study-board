@@ -109,7 +109,7 @@ export const DOCK_QUERY = '(min-width: 1200px)';
 
 export function TopBar({ route, theme }: { route: Route; theme: Theme }) {
   const { openMenu, openSearch } = useUi();
-  const tab = route.name === 'progress' ? 'progress' : route.name === 'challenge' || route.name === 'challenges' || route.name === 'mission' ? 'challenges' : 'learn';
+  const tab = route.name === 'progress' ? 'progress' : route.name === 'challenge' || route.name === 'challenges' || route.name === 'mission' || route.name === 'project' ? 'challenges' : 'learn';
   const onMenu = () => {
     if (route.name === 'lesson' && window.matchMedia?.(DOCK_QUERY).matches) toggleSidebar();
     else openMenu();

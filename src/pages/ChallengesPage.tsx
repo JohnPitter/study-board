@@ -7,6 +7,7 @@ import { useProgress, type Progress } from '../lib/progress';
 import { isChallengeUnlocked, isPhaseUnlocked, lockReason, missionState, type MissionState } from '../lib/unlock';
 import { getIcon } from '../ui/icons';
 import { MISSION_STATE_LABEL, missionDetail } from '../ui/MissionLink';
+import { ProjectCard } from '../ui/ProjectLink';
 
 type Status = 'locked' | 'available' | 'passed' | 'failed';
 type Filter = 'all' | 'open' | 'passed' | 'locked';
@@ -127,6 +128,7 @@ export function ChallengesPage() {
       </ul>
 
       <MissionsSection p={p} />
+      <ProjectCard variant="challenges" />
 
       <div className="ch-filters" role="group" aria-label="Filtrar desafios">
         {FILTERS.map((f) => (

@@ -20,6 +20,8 @@ import { langGaps, summarizeGaps, type LangGap } from '../src/content/langCheck'
 import { LANG_ALLOW, STRICT_LANGS_DEFAULT } from '../src/content/langs-config';
 import { questionSamples, visualSamples } from '../src/dev/samples';
 import { iconNames } from '../src/ui/icons';
+import { project } from '../src/content/projeto';
+import { validateProject, type ProjectStats } from '../src/content/projeto/validate';
 
 const samples: Discipline = {
   id: 'amostras',
@@ -117,6 +119,10 @@ const issues = [
   ...validateContent([samples], { iconNames }).map((i) => ({ ...i, where: `[galeria] ${i.where}` })),
 ];
 
+// Projeto final: metadados, saídas esperadas reproduzíveis pela semente, referência JS, textos de referência.
+const projectStats: ProjectStats[] = [];
+issues.push(...validateProject(project, { trackIds: disciplines.map((d) => d.id), runCode, seeds: 12, onStats: (s) => projectStats.push(s) }));
+
 // O manifesto leve (usado pelo app) não pode divergir do conteúdo completo.
 // Compara por estrutura (não por bytes: CRLF/indentação não importam).
 const manifestDiff = diffMeta(disciplines.map(toMeta), manifest);
@@ -169,6 +175,16 @@ for (const s of missionStats) {
   if (s.slowSeeds !== undefined) parts.push(`solução lenta estourou o tempo em ${s.slowTimedOut}/${s.slowSeeds} sementes`);
   parts.push(`${s.plantedErrors} erros plantados em linhas existentes`, `${s.twists} curvas`);
   console.log(`missão ${s.id} [${s.kind}]: ${parts.join(' · ')}`);
+}
+
+for (const s of projectStats) {
+  const parts = [`${s.seeds} sementes`];
+  if (s.cases) parts.push(`${s.cases} casos (saída esperada reproduzível)`);
+  if (s.referencePassed !== undefined) parts.push(`referência JS passou ${s.referencePassed}/${s.cases}`);
+  if (s.slowTimedOut !== undefined) parts.push(`solução lenta estourou o tempo ${s.slowTimedOut}×`);
+  if (s.questions) parts.push(`${s.questions} questões`);
+  if (s.textChecks) parts.push(`texto de referência passa nas ${s.textChecks} checagens`);
+  console.log(`projeto ${s.id}: ${parts.join(' · ')}`);
 }
 
 for (const w of warnings) console.warn(`aviso  ${w.where}: ${w.message}`);

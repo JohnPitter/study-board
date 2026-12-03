@@ -15,6 +15,8 @@ import { Drawer, SearchDialog, TopBar, UiContext, useTheme } from './ui/shell';
 
 // Galeria de dev: chunk próprio (amostras não entram no chunk principal).
 const GalleryPage = lazy(() => import('./pages/GalleryPage').then((m) => ({ default: m.GalleryPage })));
+// Projeto final: chunk próprio (conteúdo das 7 etapas + motor das missões).
+const ProjectPage = lazy(() => import('./pages/project/ProjectPage').then((m) => ({ default: m.ProjectPage })));
 
 export function App() {
   const route = useRoute();
@@ -58,6 +60,7 @@ export function App() {
       challenge: 'Desafio',
       challenges: 'Desafios',
       mission: 'Missão com IA',
+      project: 'Projeto final',
       discipline: 'Disciplina',
     };
     const t = titles[route.name];
@@ -75,11 +78,12 @@ export function App() {
     case 'mission': page = <MissionPage id={route.id} />; break;
     case 'progress': page = <ProgressPage />; break;
     case 'challenges': page = <ChallengesPage />; break;
+    case 'project': page = <Suspense fallback={<div className="narrow"><p className="muted">Carregando o projeto…</p></div>}><ProjectPage stage={route.stage} /></Suspense>; break;
     case 'gallery': page = <Suspense fallback={null}><GalleryPage localize={(tree) => localize(tree, progress.lang ?? DEFAULT_LANG)} /></Suspense>; break;
     default: page = <NotFound />;
   }
   // Primeiro acesso direto numa lição/desafio/missão: escolher a linguagem antes (ou pular = JavaScript).
-  if ((route.name === 'lesson' || route.name === 'challenge' || route.name === 'mission') && needsLangChoice(progress)) {
+  if ((route.name === 'lesson' || route.name === 'challenge' || route.name === 'mission' || (route.name === 'project' && route.stage)) && needsLangChoice(progress)) {
     page = <div className="lang-gate"><LangChoice variant="gate" /></div>;
   }
 

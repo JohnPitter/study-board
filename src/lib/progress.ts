@@ -19,6 +19,8 @@ export type ChallengeProgress = { best: number; passed: boolean; attempts: numbe
  * "Missão com IA": `seed` da tentativa atual (vazia = ainda não começou), nº de tentativas
  * ENTREGUES, melhor/última nota e se já foi aprovada alguma vez. O rascunho (texto, código,
  * respostas) fica em outra chave (`MISSION_DRAFT_PREFIX + id`) para não regravar o progresso a cada tecla.
+ * O Projeto final usa o mesmo registro (sem campo novo no JSON): `projeto` guarda a semente e
+ * `projeto-e1`…`projeto-e7` cada etapa (ver `lib/project.ts`).
  */
 export type MissionProgress = { seed: string; attempts: number; best: number; last: number; passed: boolean };
 
@@ -230,6 +232,17 @@ export function recordMission(id: string, score: number, passed: boolean) {
     ...state,
     missions: { ...state.missions, [id]: { ...cur, attempts: cur.attempts + 1, best: Math.max(cur.best, s), last: s, passed: cur.passed || passed } },
   });
+}
+
+/** Esquece o registro (e o rascunho) destas missões/etapas; `seed` recomeça a primeira com essa semente. */
+export function forgetMissions(ids: string[], restart?: { id: string; seed: string }) {
+  const missions = { ...state.missions };
+  for (const id of ids) {
+    delete missions[id];
+    clearMissionDrafts(id);
+  }
+  if (restart) missions[restart.id] = { ...NO_MISSION, seed: restart.seed };
+  commit({ ...state, missions });
 }
 
 /** Apaga os rascunhos de todas as missões (ou de uma). */

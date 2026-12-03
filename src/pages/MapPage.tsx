@@ -12,6 +12,7 @@ import { LangChoice } from '../ui/LangPicker';
 import { continueTarget, disciplineTotals, phaseLessonsDone, phaseLink, phaseState, totals } from '../lib/unlock';
 import { getIcon } from '../ui/icons';
 import { MissionLink } from '../ui/MissionLink';
+import { ProjectCard } from '../ui/ProjectLink';
 import { PHASE_STATE_LABEL, PhaseDotContent } from '../ui/shell';
 import { useReducedMotion } from '../ui/visuals/motion';
 import { HeroScene, LEVEL_NAME } from './home/HeroScene';
@@ -339,6 +340,7 @@ function HowItWorks({ freeMode }: { freeMode: boolean }) {
         ))}
       </ol>
       <MissionNote />
+      <ProjectCard variant="home" />
       <p className="home-free">
         <LockOpen aria-hidden="true" />
         {freeMode ? (
