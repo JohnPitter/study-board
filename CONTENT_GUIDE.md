@@ -264,7 +264,7 @@ JavaScript", e o `npm run validate` conta o que falta por trilha/fase.
 - Quando a diferença é uma frase inteira, ponha a frase inteira no marcador, para cada versão soar natural.
 - Na mesma questão, as versões precisam ensinar **a mesma coisa**: mesma pegadinha, mesmo número de linhas quando o
   `highlight`/`bugline` aponta linhas (senão use `highlight`/`answer` por linguagem).
-- Exemplo completo: `pensamento-f1` (lições 3–7 e desafio) e as amostras divergentes em `src/dev/samples.ts`.
+- Exemplo completo: `pensamento-f1` (passos 3–7 da lição de pseudocódigo e o desafio) e as amostras divergentes em `src/dev/samples.ts`.
 
 ### Escreva idiomático, não "JS com outra sintaxe"
 
