@@ -1,4 +1,4 @@
-import type { ArrayVisual, CellState, FlowVisual, Phase } from '../types';
+import type { ArrayVisual, CellState, CodeByLang, FlowVisual, Phase } from '../types';
 
 /** Junta linhas de código numa string. */
 const L = (...linhas: string[]) => linhas.join('\n');
@@ -22,6 +22,31 @@ const arr = (
 
 const somaAlvo = [1, 3, 4, 6, 8, 11];
 
+/** Rótulo do "nada" nos diagramas: `null` (JS/Java/C#) ou `None` (Python). */
+const NULO = '{{js=null | py=None | java=null | cs=null}}';
+
+/** Definição do nó da lista (e como criar nós) em cada linguagem: os visuais de código rodam de verdade. */
+const NO_JS = 'const no = (valor, next = null) => ({ valor, next });';
+const NO_PY = L('class No:', '    def __init__(self, valor, next=None):', '        self.valor = valor', '        self.next = next');
+const NO_JAVA = L('class No {', '  int valor; No next;', '  No(int valor, No next) { this.valor = valor; this.next = next; }', '}');
+const NO_CS = L('class No {', '  public int valor;', '  public No? next;', '  public No(int valor, No? next = null) { this.valor = valor; this.next = next; }', '}');
+
+/** Percorrer a lista 4 → 8 → 15 (nó + construção + laço). */
+const codigoPercorrer: CodeByLang = {
+  javascript: L(NO_JS, 'const head = no(4, no(8, no(15)));', 'let atual = head;', 'while (atual !== null) {', '  console.log(atual.valor);', '  atual = atual.next;', '}'),
+  python: L(NO_PY, 'head = No(4, No(8, No(15)))', 'atual = head', 'while atual is not None:', '    print(atual.valor)', '    atual = atual.next'),
+  java: L(NO_JAVA, 'No head = new No(4, new No(8, new No(15, null)));', 'No atual = head;', 'while (atual != null) {', '  System.out.println(atual.valor);', '  atual = atual.next;', '}'),
+  csharp: L(NO_CS, 'No head = new No(4, new No(8, new No(15)));', 'No? atual = head;', 'while (atual != null) {', '  Console.WriteLine(atual.valor);', '  atual = atual.next;', '}'),
+};
+
+/** Inserir "novo" depois de a: a ordem das duas atribuições é o ensino. */
+const codigoInserir: CodeByLang = {
+  javascript: L('// inserir "novo" depois de a (valor 8)', 'novo.next = a.next;  // 1º: novo aponta para o 15', 'a.next = novo;       // 2º: a aponta para novo'),
+  python: L('# inserir "novo" depois de a (valor 8)', 'novo.next = a.next  # 1º: novo aponta para o 15', 'a.next = novo       # 2º: a aponta para novo'),
+  java: L('// inserir "novo" depois de a (valor 8)', 'novo.next = a.next;  // 1º: novo aponta para o 15', 'a.next = novo;       // 2º: a aponta para novo'),
+  csharp: L('// inserir "novo" depois de a (valor 8)', 'novo.next = a.next;  // 1º: novo aponta para o 15', 'a.next = novo;       // 2º: a aponta para novo'),
+};
+
 /** Lista encadeada 4 → 8 → 15 → null (posições fixas para animar). */
 const lista = (over: Partial<FlowVisual>): FlowVisual => ({
   type: 'flow',
@@ -30,7 +55,7 @@ const lista = (over: Partial<FlowVisual>): FlowVisual => ({
     { id: 'n4', label: '4', kind: 'box', x: 30, y: 72 },
     { id: 'n8', label: '8', kind: 'box', x: 50, y: 28 },
     { id: 'n15', label: '15', kind: 'box', x: 70, y: 72 },
-    { id: 'nulo', label: 'null', kind: 'box', x: 90, y: 28 },
+    { id: 'nulo', label: NULO, kind: 'box', x: 90, y: 28 },
   ],
   edges: [
     { from: 'head', to: 'n4' },
@@ -146,17 +171,12 @@ export const phase: Phase = {
           callout: { label: 'REPARE', text: 'Sem a técnica, a saída natural seria um laço dentro de outro (O(n²)) ou um array extra. Dois ponteiros resolvem em uma passada.' },
           visual: {
             type: 'code',
-            lang: 'js',
-            code: L(
-              'function inverter(a) {',
-              '  let i = 0, j = a.length - 1;',
-              '  while (i < j) {',
-              '    [a[i], a[j]] = [a[j], a[i]];',
-              '    i++;',
-              '    j--;',
-              '  }',
-              '}',
-            ),
+            code: {
+              javascript: L('function inverter(a) {', '  let i = 0, j = a.length - 1;', '  while (i < j) {', '    [a[i], a[j]] = [a[j], a[i]];', '    i++;', '    j--;', '  }', '}'),
+              python: L('def inverter(a):', '    i, j = 0, len(a) - 1', '    while i < j:', '        a[i], a[j] = a[j], a[i]', '        i += 1', '        j -= 1'),
+              java: L('static void inverter(int[] a) {', '  int i = 0, j = a.length - 1;', '  while (i < j) {', '    int t = a[i]; a[i] = a[j]; a[j] = t;', '    i++;', '    j--;', '  }', '}'),
+              csharp: L('void inverter(int[] a) {', '  int i = 0, j = a.Length - 1;', '  while (i < j) {', '    (a[i], a[j]) = (a[j], a[i]);', '    i++;', '    j--;', '  }', '}'),
+            },
             highlight: [4, 5, 6],
             vars: [
               { name: 'i', value: '1', changed: true },
@@ -249,7 +269,7 @@ export const phase: Phase = {
           title: 'O nó e o next',
           kind: 'conceito',
           body: [
-            'Cada **nó** guarda dois campos: o **valor** e o **next**, a referência para o nó seguinte. O último nó aponta para `null`, que significa "acabou".',
+            'Cada **nó** guarda dois campos: o **valor** e o **next**, a referência para o nó seguinte. O último nó aponta para {{js=`null` | py=`None` | java=`null` | cs=`null`}}, que significa "acabou".',
             'A lista inteira é conhecida por um único ponteiro, o **head**, que aponta para o primeiro nó. Perder o head é perder a lista.',
           ],
           callout: { label: 'IDEIA-CHAVE', text: 'Não existe a[3]. Para chegar ao quarto nó você precisa passar pelos três primeiros, seguindo as setas.' },
@@ -259,7 +279,7 @@ export const phase: Phase = {
           title: 'Percorrendo',
           kind: 'exemplo',
           body: [
-            'Para visitar todos os nós, comece em `atual = head` e vá seguindo `atual.next` até chegar em `null`.',
+            'Para visitar todos os nós, comece em `atual = head` e vá seguindo `atual.next` até chegar em {{js=`null` | py=`None` | java=`null` | cs=`null`}}.',
             'Aqui `atual` já passou pelo 4 e está no 8. Visitar tudo custa **O(n)**, uma visita por nó.',
           ],
           visual: lista({
@@ -273,14 +293,13 @@ export const phase: Phase = {
           title: 'Percorrer em código',
           kind: 'pratica',
           body: [
-            'O laço é curto: enquanto `atual` não for `null`, use o valor e avance. Cada volta troca `atual` pelo próximo nó.',
+            'O laço é curto: enquanto `atual` não for {{js=`null` | py=`None` | java=`null` | cs=`null`}}, use o valor e avance. Cada volta troca `atual` pelo próximo nó.',
             'Para chegar ao nó 15 partindo do head, o laço visita o 4, depois o 8, depois o 15.',
           ],
           visual: {
             type: 'code',
-            lang: 'js',
-            code: L('let atual = head;', 'while (atual !== null) {', '  console.log(atual.valor);', '  atual = atual.next;', '}'),
-            highlight: [3, 4],
+            code: codigoPercorrer,
+            highlight: { javascript: [5, 6], python: [8], java: [8, 9], csharp: [9, 10] },
             vars: [
               { name: 'atual', value: '→ nó 8', changed: true },
               { name: 'visitados', value: '4, 8' },
@@ -309,7 +328,7 @@ export const phase: Phase = {
               { id: 'n4', label: '4', kind: 'box', x: 30, y: 72 },
               { id: 'n8', label: '8', kind: 'box', x: 50, y: 28 },
               { id: 'n15', label: '15', kind: 'box', x: 70, y: 72 },
-              { id: 'nulo', label: 'null', kind: 'box', x: 90, y: 28 },
+              { id: 'nulo', label: NULO, kind: 'box', x: 90, y: 28 },
             ],
             edges: [
               { from: 'head', to: 'novo', label: '2º' },
@@ -333,8 +352,7 @@ export const phase: Phase = {
           callout: { label: 'REPARE', text: 'Com ponteiros, a ordem das atribuições é tudo. Antes de sobrescrever uma referência, guarde para onde ela apontava.' },
           visual: {
             type: 'code',
-            lang: 'js',
-            code: L('// inserir "novo" depois de a (valor 8)', 'novo.next = a.next;  // 1º: novo aponta para o 15', 'a.next = novo;       // 2º: a aponta para novo'),
+            code: codigoInserir,
             highlight: [2],
             vars: [
               { name: 'novo.next', value: '→ nó 15', changed: true },
@@ -368,7 +386,7 @@ export const phase: Phase = {
               { id: 'n4', label: '4', kind: 'box', x: 30, y: 72 },
               { id: 'n8', label: '8', kind: 'box', x: 50, y: 28 },
               { id: 'n15', label: '15', kind: 'box', x: 70, y: 72 },
-              { id: 'nulo', label: 'null', kind: 'box', x: 90, y: 28 },
+              { id: 'nulo', label: NULO, kind: 'box', x: 90, y: 28 },
             ],
             edges: [
               { from: 'head', to: 'n4' },
@@ -447,7 +465,12 @@ export const phase: Phase = {
           check: {
             type: 'output',
             prompt: 'O que o código escreve?',
-            code: L('const p = [];', 'p.push(1);', 'p.push(2);', 'p.pop();', 'p.push(5);', 'console.log(p.pop());'),
+            code: {
+              javascript: L('const p = [];', 'p.push(1);', 'p.push(2);', 'p.pop();', 'p.push(5);', 'console.log(p.pop());'),
+              python: L('p = []', 'p.append(1)', 'p.append(2)', 'p.pop()', 'p.append(5)', 'print(p.pop())'),
+              java: L('Stack<Integer> p = new Stack<>();', 'p.push(1);', 'p.push(2);', 'p.pop();', 'p.push(5);', 'System.out.println(p.pop());'),
+              csharp: L('Stack<int> p = new Stack<int>();', 'p.Push(1);', 'p.Push(2);', 'p.Pop();', 'p.Push(5);', 'Console.WriteLine(p.Pop());'),
+            },
             answer: '5',
             explanation: 'Pilha: [1] → [1,2] → pop tira o 2 → [1] → push 5 → [1,5] → pop devolve o 5, o último a entrar.',
           },
@@ -641,35 +664,86 @@ export const phase: Phase = {
           title: 'Na prática: Map',
           kind: 'pratica',
           body: [
-            'As linguagens já trazem tabelas hash prontas: `Map` e `Set` em JavaScript, `dict` em Python. O exemplo clássico é **contar ocorrências** em uma passada, O(n).',
-            '`get` de uma chave que nunca foi guardada devolve `undefined`.',
+            'As linguagens já trazem tabelas hash prontas: {{js=`Map` e `Set` em JavaScript | py=`dict` e `set` em Python | java=`HashMap` e `HashSet` em Java | cs=`Dictionary` e `HashSet` em C#}}. O exemplo clássico é **contar ocorrências** em uma passada, O(n).',
+            '{{js=`get` de uma chave que nunca foi guardada devolve `undefined`. | py=`get` de uma chave que nunca foi guardada devolve `None`. | java=`get` de uma chave que nunca foi guardada devolve `null`. | cs=`TryGetValue` de uma chave que nunca foi guardada devolve `false`.}}',
           ],
           visual: {
             type: 'code',
-            lang: 'js',
-            code: L(
-              'const contagem = new Map();',
-              'for (const p of ["a", "b", "a", "c", "a"]) {',
-              '  contagem.set(p, (contagem.get(p) || 0) + 1);',
-              '}',
-              'console.log(contagem.get("a"), contagem.get("z"));',
-            ),
+            code: {
+              javascript: L(
+                'const contagem = new Map();',
+                'for (const p of ["a", "b", "a", "c", "a"]) {',
+                '  contagem.set(p, (contagem.get(p) || 0) + 1);',
+                '}',
+                'console.log(contagem.get("a"), contagem.get("z"));',
+              ),
+              python: L(
+                'contagem = {}',
+                'for p in ["a", "b", "a", "c", "a"]:',
+                '    contagem[p] = contagem.get(p, 0) + 1',
+                'print(contagem.get("a"), contagem.get("z"))',
+              ),
+              java: L(
+                'Map<String, Integer> contagem = new HashMap<>();',
+                'for (String p : List.of("a", "b", "a", "c", "a")) {',
+                '  contagem.put(p, contagem.getOrDefault(p, 0) + 1);',
+                '}',
+                'System.out.println(contagem.get("a") + " " + contagem.get("z"));',
+              ),
+              csharp: L(
+                'Dictionary<string, int> contagem = new Dictionary<string, int>();',
+                'foreach (string p in new[] { "a", "b", "a", "c", "a" }) {',
+                '  contagem[p] = contagem.GetValueOrDefault(p, 0) + 1;',
+                '}',
+                'bool achou = contagem.TryGetValue("z", out int _);',
+                'Console.WriteLine($"{contagem["a"]} {achou}");',
+              ),
+            },
             highlight: [3],
-            vars: [{ name: 'contagem', value: '{ a: 3, b: 1, c: 1 }', changed: true }],
-            output: ['3 undefined'],
+            vars: {
+              javascript: [{ name: 'contagem', value: '{ a: 3, b: 1, c: 1 }', changed: true }],
+              python: [{ name: 'contagem', value: "{'a': 3, 'b': 1, 'c': 1}", changed: true }],
+              java: [{ name: 'contagem', value: '{a=3, b=1, c=1}', changed: true }],
+              csharp: [{ name: 'contagem', value: '{a: 3, b: 1, c: 1}', changed: true }],
+            },
+            output: { javascript: ['3 undefined'], python: ['3 None'], java: ['3 null'], csharp: ['3 False'] },
           },
           check: {
             type: 'output',
             prompt: 'O que o código escreve?',
-            code: L(
-              'const m = new Map();',
-              'for (const x of ["pão", "leite", "pão"]) {',
-              '  m.set(x, (m.get(x) || 0) + 1);',
-              '}',
-              'console.log(m.get("pão"), m.get("café"));',
-            ),
-            answer: '2 undefined',
-            explanation: '"pão" aparece duas vezes, então o contador chega a 2. "café" nunca foi guardado, então `get` devolve undefined.',
+            code: {
+              javascript: L(
+                'const m = new Map();',
+                'for (const x of ["pão", "leite", "pão"]) {',
+                '  m.set(x, (m.get(x) || 0) + 1);',
+                '}',
+                'console.log(m.get("pão"), m.get("café"));',
+              ),
+              python: L(
+                'm = {}',
+                'for x in ["pão", "leite", "pão"]:',
+                '    m[x] = m.get(x, 0) + 1',
+                'print(m.get("pão"), m.get("café"))',
+              ),
+              java: L(
+                'Map<String, Integer> m = new HashMap<>();',
+                'for (String x : List.of("pão", "leite", "pão")) {',
+                '  m.put(x, m.getOrDefault(x, 0) + 1);',
+                '}',
+                'System.out.println(m.get("pão") + " " + m.get("café"));',
+              ),
+              csharp: L(
+                'Dictionary<string, int> m = new Dictionary<string, int>();',
+                'foreach (string x in new[] { "pão", "leite", "pão" }) {',
+                '  m[x] = m.GetValueOrDefault(x, 0) + 1;',
+                '}',
+                'bool achou = m.TryGetValue("café", out int _);',
+                'Console.WriteLine($"{m["pão"]} {achou}");',
+              ),
+            },
+            answer: { javascript: '2 undefined', python: '2 None', java: '2 null', csharp: '2 False' },
+            explanation:
+              '"pão" aparece duas vezes, então o contador chega a 2. "café" nunca foi guardado, então {{js=`get` devolve `undefined` | py=`get` devolve `None` | java=`get` devolve `null` | cs=`TryGetValue` devolve `false`}}.',
           },
         },
         {
@@ -710,17 +784,55 @@ export const phase: Phase = {
       {
         type: 'output',
         prompt: 'O que o código escreve?',
-        code: L(
-          'const a = [1, 3, 4, 6, 8, 11];',
-          'let i = 0, j = a.length - 1, passos = 0;',
-          'while (i < j) {',
-          '  const s = a[i] + a[j];',
-          '  passos++;',
-          '  if (s === 10) break;',
-          '  if (s < 10) i++; else j--;',
-          '}',
-          'console.log(i + "," + j + "," + passos);',
-        ),
+        code: {
+          javascript: L(
+            'const a = [1, 3, 4, 6, 8, 11];',
+            'let i = 0, j = a.length - 1, passos = 0;',
+            'while (i < j) {',
+            '  const s = a[i] + a[j];',
+            '  passos++;',
+            '  if (s === 10) break;',
+            '  if (s < 10) i++; else j--;',
+            '}',
+            'console.log(i + "," + j + "," + passos);',
+          ),
+          python: L(
+            'a = [1, 3, 4, 6, 8, 11]',
+            'i, j, passos = 0, len(a) - 1, 0',
+            'while i < j:',
+            '    s = a[i] + a[j]',
+            '    passos += 1',
+            '    if s == 10:',
+            '        break',
+            '    if s < 10:',
+            '        i += 1',
+            '    else:',
+            '        j -= 1',
+            'print(f"{i},{j},{passos}")',
+          ),
+          java: L(
+            'int[] a = {1, 3, 4, 6, 8, 11};',
+            'int i = 0, j = a.length - 1, passos = 0;',
+            'while (i < j) {',
+            '  int s = a[i] + a[j];',
+            '  passos++;',
+            '  if (s == 10) break;',
+            '  if (s < 10) i++; else j--;',
+            '}',
+            'System.out.println(i + "," + j + "," + passos);',
+          ),
+          csharp: L(
+            'int[] a = { 1, 3, 4, 6, 8, 11 };',
+            'int i = 0, j = a.Length - 1, passos = 0;',
+            'while (i < j) {',
+            '  int s = a[i] + a[j];',
+            '  passos++;',
+            '  if (s == 10) break;',
+            '  if (s < 10) i++; else j--;',
+            '}',
+            'Console.WriteLine($"{i},{j},{passos}");',
+          ),
+        },
         answer: '2,3,5',
         accept: ['2, 3, 5', '[2, 3, 5]', '[2,3,5]', '2 3 5'],
         explanation: 'Somas: (0,5)=12 → j--; (0,4)=9 → i++; (1,4)=11 → j--; (1,3)=9 → i++; (2,3)=10 → break. Cinco somas, parando com i=2 e j=3.',
@@ -728,26 +840,70 @@ export const phase: Phase = {
       {
         type: 'bugline',
         prompt: 'Esta função deveria inverter o array no lugar. Em qual linha está o bug?',
-        code: L(
-          'function inverter(a) {',
-          '  let i = 0, j = a.length - 1;',
-          '  while (i < j) {',
-          '    const t = a[i];',
-          '    a[i] = a[j];',
-          '    a[j] = t;',
-          '    i++;',
-          '    j++;',
-          '  }',
-          '  return a;',
-          '}',
-        ),
+        code: {
+          javascript: L(
+            'function inverter(a) {',
+            '  let i = 0, j = a.length - 1;',
+            '  while (i < j) {',
+            '    const t = a[i];',
+            '    a[i] = a[j];',
+            '    a[j] = t;',
+            '    i++;',
+            '    j++;',
+            '  }',
+            '  return a;',
+            '}',
+          ),
+          python: L(
+            'def inverter(a):',
+            '    i, j = 0, len(a) - 1',
+            '    while i < j:',
+            '        t = a[i]',
+            '        a[i] = a[j]',
+            '        a[j] = t',
+            '        i += 1',
+            '        j += 1',
+            '    return a',
+          ),
+          java: L(
+            'static int[] inverter(int[] a) {',
+            '  int i = 0, j = a.length - 1;',
+            '  while (i < j) {',
+            '    int t = a[i];',
+            '    a[i] = a[j];',
+            '    a[j] = t;',
+            '    i++;',
+            '    j++;',
+            '  }',
+            '  return a;',
+            '}',
+          ),
+          csharp: L(
+            'int[] inverter(int[] a) {',
+            '  int i = 0, j = a.Length - 1;',
+            '  while (i < j) {',
+            '    int t = a[i];',
+            '    a[i] = a[j];',
+            '    a[j] = t;',
+            '    i++;',
+            '    j++;',
+            '  }',
+            '  return a;',
+            '}',
+          ),
+        },
         answer: 8,
-        explanation: 'O ponteiro j deveria recuar (`j--`) para se aproximar de i. Com `j++` ele se afasta, a condição `i < j` nunca fica falsa e o código acessa posições fora do array.',
+        explanation: 'O ponteiro j deveria recuar ({{js=`j--` | py=`j -= 1` | java=`j--` | cs=`j--`}}) para se aproximar de i. Com {{js=`j++` | py=`j += 1` | java=`j++` | cs=`j++`}} ele se afasta, a condição `i < j` nunca fica falsa e o código acessa posições fora do array.',
       },
       {
         type: 'mcq',
         prompt: 'Para inserir `novo` depois do nó `a`, um programador escreveu as duas linhas abaixo nesta ordem. O que acontece?',
-        code: L('a.next = novo;', 'novo.next = a.next;'),
+        code: {
+          javascript: L('a.next = novo;', 'novo.next = a.next;'),
+          python: L('a.next = novo', 'novo.next = a.next'),
+          java: L('a.next = novo;', 'novo.next = a.next;'),
+          csharp: L('a.next = novo;', 'novo.next = a.next;'),
+        },
         options: [
           'Funciona normalmente',
           'novo aponta para si mesmo e o resto da lista se perde',
@@ -771,9 +927,14 @@ export const phase: Phase = {
       {
         type: 'output',
         prompt: 'O que o código escreve?',
-        code: L('const p = [];', 'p.push(1);', 'p.push(2);', 'p.pop();', 'p.push(3);', 'p.push(4);', 'p.pop();', 'console.log(p.join(","));'),
-        answer: '1,3',
-        accept: ['1, 3', '[1, 3]', '[1,3]', '1 3'],
+        code: {
+          javascript: L('const p = [];', 'p.push(1);', 'p.push(2);', 'p.pop();', 'p.push(3);', 'p.push(4);', 'p.pop();', 'console.log(p.join(","));'),
+          python: L('p = []', 'p.append(1)', 'p.append(2)', 'p.pop()', 'p.append(3)', 'p.append(4)', 'p.pop()', 'print(",".join(str(x) for x in p))'),
+          java: L('Stack<Integer> p = new Stack<>();', 'p.push(1);', 'p.push(2);', 'p.pop();', 'p.push(3);', 'p.push(4);', 'p.pop();', 'System.out.println(p);'),
+          csharp: L('Stack<int> p = new Stack<int>();', 'p.Push(1);', 'p.Push(2);', 'p.Pop();', 'p.Push(3);', 'p.Push(4);', 'p.Pop();', 'Console.WriteLine(string.Join(",", p.Reverse()));'),
+        },
+        answer: { javascript: '1,3', python: '1,3', java: '[1, 3]', csharp: '1,3' },
+        accept: ['1, 3', '[1, 3]', '[1,3]', '1 3', '1,3'],
         explanation: 'Pilha: [1] → [1,2] → pop remove o 2 → [1] → push 3 e 4 → [1,3,4] → pop remove o 4 → [1,3].',
       },
       {

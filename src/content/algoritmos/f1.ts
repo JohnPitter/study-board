@@ -1,4 +1,4 @@
-import type { ArrayVisual, FlowVisual, Phase, TreeVisual } from '../types';
+import type { ArrayVisual, CodeByLang, FlowVisual, Phase, TreeVisual } from '../types';
 
 /** Junta linhas de código numa string. */
 const L = (...linhas: string[]) => linhas.join('\n');
@@ -66,7 +66,36 @@ const fibTree = (destacar: boolean): TreeVisual => {
   };
 };
 
-const codigoFat = L('function fat(n) {', '  if (n <= 1) return 1;', '  return n * fat(n - 1);', '}');
+const codigoFat: CodeByLang = {
+  javascript: L('function fat(n) {', '  if (n <= 1) return 1;', '  return n * fat(n - 1);', '}'),
+  python: L('def fat(n):', '    if n <= 1:', '        return 1', '    return n * fat(n - 1)'),
+  java: L('static int fat(int n) {', '  if (n <= 1) return 1;', '  return n * fat(n - 1);', '}'),
+  csharp: L('int fat(int n) {', '  if (n <= 1) return 1;', '  return n * fat(n - 1);', '}'),
+};
+
+/** Passagem de lista por referência (visual do passo 7 e a questão do mesmo passo). */
+const codigoAdicionar: CodeByLang = {
+  javascript: L('function adicionar(lista) {', '  lista.push(9);', '  lista = [0];', '}', 'const nums = [1];', 'adicionar(nums);', 'console.log(nums.join(","));'),
+  python: L('def adicionar(lista):', '    lista.append(9)', '    lista = [0]', 'nums = [1]', 'adicionar(nums)', 'print(",".join(str(n) for n in nums))'),
+  java: L(
+    'static void adicionar(List<Integer> lista) {',
+    '  lista.add(9);',
+    '  lista = new ArrayList<>(List.of(0));',
+    '}',
+    'List<Integer> nums = new ArrayList<>(List.of(1));',
+    'adicionar(nums);',
+    'System.out.println(nums);',
+  ),
+  csharp: L(
+    'void adicionar(List<int> lista) {',
+    '  lista.Add(9);',
+    '  lista = new List<int> { 0 };',
+    '}',
+    'List<int> nums = new List<int> { 1 };',
+    'adicionar(nums);',
+    'Console.WriteLine(string.Join(",", nums));',
+  ),
+};
 
 /* ------------------------------------------------------------------ */
 /* Fase                                                                */
@@ -113,7 +142,7 @@ export const phase: Phase = {
           title: 'Contando passos no código',
           kind: 'conceito',
           body: [
-            'Chame de **n** o tamanho da entrada. Aqui, `lista.length`. Um passo é qualquer operação simples: somar, comparar, ler uma posição.',
+            'Chame de **n** o tamanho da entrada. Aqui, {{js=`lista.length` | py=`len(lista)` | java=`lista.size()` | cs=`lista.Count`}}. Um passo é qualquer operação simples: somar, comparar, ler uma posição.',
             'O laço executa a linha do meio **n vezes**. Para uma lista de 3 itens, são 3 somas; para 3 mil itens, 3 mil somas. O custo cresce junto com n.',
           ],
           callout: {
@@ -122,8 +151,12 @@ export const phase: Phase = {
           },
           visual: {
             type: 'code',
-            lang: 'js',
-            code: L('function soma(lista) {', '  let total = 0;', '  for (const x of lista) {', '    total = total + x;', '  }', '  return total;', '}'),
+            code: {
+              javascript: L('function soma(lista) {', '  let total = 0;', '  for (const x of lista) {', '    total = total + x;', '  }', '  return total;', '}'),
+              python: L('def soma(lista):', '    total = 0', '    for x in lista:', '        total = total + x', '    return total'),
+              java: L('static int soma(List<Integer> lista) {', '  int total = 0;', '  for (int x : lista) {', '    total = total + x;', '  }', '  return total;', '}'),
+              csharp: L('int soma(List<int> lista) {', '  int total = 0;', '  foreach (int x in lista) {', '    total = total + x;', '  }', '  return total;', '}'),
+            },
             highlight: [4],
             vars: [
               { name: 'lista', value: '[4, 7, 1]' },
@@ -190,8 +223,12 @@ export const phase: Phase = {
           ],
           visual: {
             type: 'code',
-            lang: 'js',
-            code: L('let passos = 0;', 'for (let i = 0; i < 3; i++) {', '  for (let j = 0; j < 3; j++) {', '    passos++;', '  }', '}', 'console.log(passos);'),
+            code: {
+              javascript: L('let passos = 0;', 'for (let i = 0; i < 3; i++) {', '  for (let j = 0; j < 3; j++) {', '    passos++;', '  }', '}', 'console.log(passos);'),
+              python: L('passos = 0', 'for i in range(3):', '    for j in range(3):', '        passos += 1', 'print(passos)'),
+              java: L('int passos = 0;', 'for (int i = 0; i < 3; i++) {', '  for (int j = 0; j < 3; j++) {', '    passos++;', '  }', '}', 'System.out.println(passos);'),
+              csharp: L('int passos = 0;', 'for (int i = 0; i < 3; i++) {', '  for (int j = 0; j < 3; j++) {', '    passos++;', '  }', '}', 'Console.WriteLine(passos);'),
+            },
             highlight: [4],
             vars: [
               { name: 'i', value: '2' },
@@ -202,7 +239,7 @@ export const phase: Phase = {
           },
           check: {
             type: 'numeric',
-            prompt: 'Se o laço duplo percorresse listas de **10** itens (i < 10 e j < 10), quantas vezes `passos++` rodaria?',
+            prompt: 'Se o laço duplo percorresse listas de **10** itens (i < 10 e j < 10), quantas vezes {{js=`passos++` | py=`passos += 1` | java=`passos++` | cs=`passos++`}} rodaria?',
             answer: 100,
             explanation: 'Cada uma das 10 voltas de i dispara 10 voltas de j: 10 × 10 = 100. Em geral, n².',
           },
@@ -275,7 +312,7 @@ export const phase: Phase = {
           kind: 'conceito',
           body: [
             'A memória do computador é uma enorme fileira de **posições numeradas**. O número é o **endereço**; o que está lá dentro é o **valor**.',
-            'Quando você escreve `let idade = 30`, a linguagem reserva uma gaveta, guarda o 30 nela e associa o nome `idade` ao endereço.',
+            'Quando você escreve {{js=`let idade = 30` | py=`idade = 30` | java=`int idade = 30` | cs=`int idade = 30`}}, a linguagem reserva uma gaveta, guarda o 30 nela e associa o nome `idade` ao endereço.',
           ],
           visual: {
             type: 'table',
@@ -283,7 +320,7 @@ export const phase: Phase = {
             rows: [
               ['1000', 'idade', '30'],
               ['1001', 'preco', '12.5'],
-              ['1002', 'ativo', 'true'],
+              ['1002', 'ativo', '{{js=true | py=True | java=true | cs=true}}'],
               ['1003', '—', '(livre)'],
             ],
             highlightRows: [0],
@@ -294,13 +331,17 @@ export const phase: Phase = {
           title: 'Valores simples são copiados',
           kind: 'exemplo',
           body: [
-            'Números, textos e booleanos são **valores simples**. Em `let b = a`, o valor é **copiado** para uma gaveta nova.',
+            'Números, textos e booleanos são **valores simples**. Em {{js=`let b = a` | py=`b = a` | java=`int b = a` | cs=`int b = a`}}, o valor é **copiado** para uma gaveta nova.',
             'Por isso mudar `b` depois não mexe em `a`: são duas gavetas independentes.',
           ],
           visual: {
             type: 'code',
-            lang: 'js',
-            code: L('let a = 5;', 'let b = a;', 'b = 7;', 'console.log(a, b);'),
+            code: {
+              javascript: L('let a = 5;', 'let b = a;', 'b = 7;', 'console.log(a, b);'),
+              python: L('a = 5', 'b = a', 'b = 7', 'print(a, b)'),
+              java: L('int a = 5;', 'int b = a;', 'b = 7;', 'System.out.println(a + " " + b);'),
+              csharp: L('int a = 5;', 'int b = a;', 'b = 7;', 'Console.WriteLine($"{a} {b}");'),
+            },
             highlight: [3, 4],
             vars: [
               { name: 'a', value: '5' },
@@ -324,14 +365,14 @@ export const phase: Phase = {
             edges: [{ from: 'x', to: 'lista', label: 'aponta' }],
             activeNodes: ['x', 'lista'],
             activeEdges: ['x>lista'],
-            badges: [{ node: 'x', text: 'let x = [1, 2]', tone: 'info' }],
+            badges: [{ node: 'x', text: '{{js=let x = [1, 2] | py=x = [1, 2] | java=List<Integer> x | cs=List<int> x}}', tone: 'info' }],
           }),
         },
         {
           title: 'Copiar a referência',
           kind: 'exemplo',
           body: [
-            'Agora `let y = x`. O que é copiado? O conteúdo de `x`, que é **o endereço**. Resultado: dois nomes apontando para a **mesma** lista.',
+            'Agora {{js=`let y = x` | py=`y = x` | java=`List<Integer> y = x` | cs=`List<int> y = x`}}. O que é copiado? O conteúdo de `x`, que é **o endereço**. Resultado: dois nomes apontando para a **mesma** lista.',
             'Não nasceu nenhum array novo. Só um segundo apelido para o mesmo lugar.',
           ],
           visual: refs({
@@ -348,37 +389,41 @@ export const phase: Phase = {
           title: 'Mudou por um nome, mudou por todos',
           kind: 'problema',
           body: [
-            'Se `y.push(3)` altera a lista, e `x` aponta para a mesma lista, então `x` também enxerga o 3.',
+            'Se {{js=`y.push(3)` | py=`y.append(3)` | java=`y.add(3)` | cs=`y.Add(3)`}} altera a lista, e `x` aponta para a mesma lista, então `x` também enxerga o 3.',
             'Esse é um dos erros mais comuns de quem está começando: achar que copiou os dados quando só copiou a seta.',
           ],
           visual: {
             type: 'code',
-            lang: 'js',
-            code: L('let x = [1, 2];', 'let y = x;', 'y.push(3);', 'console.log(x);'),
+            code: {
+              javascript: L('let x = [1, 2];', 'let y = x;', 'y.push(3);', 'console.log(x);'),
+              python: L('x = [1, 2]', 'y = x', 'y.append(3)', 'print(x)'),
+              java: L('List<Integer> x = new ArrayList<>(List.of(1, 2));', 'List<Integer> y = x;', 'y.add(3);', 'System.out.println(x);'),
+              csharp: L('List<int> x = new List<int> { 1, 2 };', 'List<int> y = x;', 'y.Add(3);', 'Console.WriteLine($"[{string.Join(", ", x)}]");'),
+            },
             highlight: [3, 4],
             vars: [
               { name: 'x', value: '→ [1, 2, 3]', changed: true },
               { name: 'y', value: '→ (mesma lista)' },
             ],
-            output: ['[ 1, 2, 3 ]'],
+            output: { javascript: ['[ 1, 2, 3 ]'], python: ['[1, 2, 3]'], java: ['[1, 2, 3]'], csharp: ['[1, 2, 3]'] },
           },
           check: {
             type: 'mcq',
-            prompt: 'Por que `x` mostra `[ 1, 2, 3 ]` se só mexemos em `y`?',
+            prompt: 'Por que `x` mostra {{js=`[ 1, 2, 3 ]` | py=`[1, 2, 3]` | java=`[1, 2, 3]` | cs=`[1, 2, 3]`}} se só mexemos em `y`?',
             options: [
-              'O JavaScript copia o array para x automaticamente',
+              'O {{js=JavaScript | py=Python | java=Java | cs=C#}} copia a lista para x automaticamente',
               'x e y guardam o mesmo endereço, ou seja, apontam para a mesma lista',
-              'push altera todas as variáveis do programa',
+              '{{js=push | py=append | java=add | cs=Add}} altera todas as variáveis do programa',
             ],
             answer: 1,
-            explanation: 'Em `let y = x` copiou-se só a referência. Há uma única lista na memória, e push a modifica no lugar; qualquer nome que aponte para ela vê a mudança.',
+            explanation: 'Em {{js=`let y = x` | py=`y = x` | java=`y = x` | cs=`y = x`}} copiou-se só a referência. Há uma única lista na memória, e {{js=push | py=append | java=add | cs=Add}} a modifica no lugar; qualquer nome que aponte para ela vê a mudança.',
           },
         },
         {
           title: 'Cópia de verdade',
           kind: 'exemplo',
           body: [
-            'Para ter uma lista independente, é preciso **criar outra**: `let y = [...x]` constrói um array novo com os mesmos itens.',
+            'Para ter uma lista independente, é preciso **criar outra**: {{js=`let y = [...x]` | py=`y = list(x)` | java=`new ArrayList<>(x)` | cs=`new List<int>(x)`}} constrói uma lista nova com os mesmos itens.',
             'Agora há duas listas, cada uma com seu endereço. Mexer em uma não afeta a outra. A cópia custa **O(n)**, porque cada item é copiado.',
           ],
           visual: {
@@ -391,7 +436,7 @@ export const phase: Phase = {
             ],
             edges: [
               { from: 'x', to: 'lista' },
-              { from: 'y', to: 'copia', label: '[...x]' },
+              { from: 'y', to: 'copia', label: '{{js=[...x] | py=list(x) | java=new ArrayList<>(x) | cs=new List<int>(x)}}' },
             ],
             activeNodes: ['y', 'copia'],
             activeEdges: ['y>copia'],
@@ -402,43 +447,26 @@ export const phase: Phase = {
           title: 'Sua vez: funções e referências',
           kind: 'pratica',
           body: [
-            'Quando você passa um array para uma função, ela recebe a **referência**. Então pode alterar a lista original com `push`.',
-            'Mas trocar a variável local por outra lista (`lista = [0]`) só muda o apelido dentro da função; o array de fora fica como estava.',
+            'Quando você passa um array para uma função, ela recebe a **referência**. Então pode alterar a lista original com {{js=`push` | py=`append` | java=`add` | cs=`Add`}}.',
+            'Mas trocar a variável local por outra lista ({{js=`lista = [0]` | py=`lista = [0]` | java=`lista = new ArrayList<>(List.of(0))` | cs=`lista = new List<int> { 0 }`}}) só muda o apelido dentro da função; o array de fora fica como estava.',
           ],
           visual: {
             type: 'code',
-            lang: 'js',
-            code: L(
-              'function adicionar(lista) {',
-              '  lista.push(9);',
-              '  lista = [0];',
-              '}',
-              'const nums = [1];',
-              'adicionar(nums);',
-              'console.log(nums.join(","));',
-            ),
+            code: codigoAdicionar,
             vars: [
               { name: 'nums', value: '→ [1]' },
               { name: 'lista', value: '(só dentro da função)' },
             ],
-            note: 'Acompanhe: o que push faz? E a atribuição na linha 3?',
+            note: 'Acompanhe: o que {{js=push | py=append | java=add | cs=Add}} faz? E a atribuição na linha 3?',
           },
           check: {
             type: 'output',
             prompt: 'O que o programa escreve?',
-            code: L(
-              'function adicionar(lista) {',
-              '  lista.push(9);',
-              '  lista = [0];',
-              '}',
-              'const nums = [1];',
-              'adicionar(nums);',
-              'console.log(nums.join(","));',
-            ),
-            answer: '1,9',
-            accept: ['1, 9', '[1, 9]', '[1,9]', '1 9'],
+            code: codigoAdicionar,
+            answer: { javascript: '1,9', python: '1,9', java: '[1, 9]', csharp: '1,9' },
+            accept: ['1, 9', '[1, 9]', '[1,9]', '1 9', '1,9'],
             explanation:
-              'push(9) altera o array original (que `nums` e `lista` compartilham), então nums vira [1, 9]. Já `lista = [0]` faz o apelido local apontar para outro array; nums não é afetado.',
+              '{{js=push | py=append | java=add | cs=Add}}(9) altera o array original (que `nums` e `lista` compartilham), então nums vira [1, 9]. Já `lista = [0]` faz o apelido local apontar para outra lista; nums não é afetado.',
           },
         },
         {
@@ -446,12 +474,12 @@ export const phase: Phase = {
           kind: 'resumo',
           body: [
             'Valores simples são **copiados**; arrays e objetos são acessados por **referência**. Dois nomes podem apontar para o mesmo objeto.',
-            'Para uma cópia independente, crie um objeto novo (`[...x]`). Ao desenhar estruturas como listas encadeadas e árvores, você usará exatamente essas setas.',
+            'Para uma cópia independente, crie um objeto novo ({{js=`[...x]` | py=`list(x)` | java=`new ArrayList<>(x)` | cs=`new List<int>(x)`}}). Ao desenhar estruturas como listas encadeadas e árvores, você usará exatamente essas setas.',
           ],
           visual: {
             type: 'compare',
-            left: { title: 'Valor simples', points: ['número, texto, booleano', 'let b = a copia o valor', 'a e b são independentes'], tone: 'green' },
-            right: { title: 'Array / objeto', points: ['variável guarda um endereço', 'let y = x copia a seta', 'x e y enxergam a mesma coisa'], tone: 'violet' },
+            left: { title: 'Valor simples', points: ['número, texto, booleano', '{{js=let b = a | py=b = a | java=int b = a | cs=int b = a}} copia o valor', 'a e b são independentes'], tone: 'green' },
+            right: { title: 'Array / objeto', points: ['variável guarda um endereço', '{{js=let y = x | py=y = x | java=y = x | cs=y = x}} copia a seta', 'x e y enxergam a mesma coisa'], tone: 'violet' },
           },
         },
       ],
@@ -501,7 +529,17 @@ export const phase: Phase = {
             label: 'IDEIA-CHAVE',
             text: 'Toda recursão correta tem um caso base alcançável: o argumento precisa se aproximar dele a cada chamada.',
           },
-          visual: { type: 'code', lang: 'js', code: codigoFat, highlight: [2], note: 'Linha 2 = caso base. Linha 3 = passo recursivo.' },
+          visual: {
+            type: 'code',
+            code: codigoFat,
+            highlight: { javascript: [2], python: [2, 3], java: [2], csharp: [2] },
+            note: {
+              javascript: 'Linha 2 = caso base. Linha 3 = passo recursivo.',
+              python: 'Linhas 2 e 3 = caso base. Linha 4 = passo recursivo.',
+              java: 'Linha 2 = caso base. Linha 3 = passo recursivo.',
+              csharp: 'Linha 2 = caso base. Linha 3 = passo recursivo.',
+            },
+          },
         },
         {
           title: 'Descendo: as chamadas se empilham',
@@ -572,10 +610,19 @@ export const phase: Phase = {
           callout: { label: 'REPARE', text: 'Cada chamada pendente ocupa memória. Recursão de profundidade n usa espaço O(n) na pilha.' },
           visual: {
             type: 'code',
-            lang: 'js',
-            code: L('function contar(n) {', '  return contar(n + 1);', '}', 'contar(1);'),
+            code: {
+              javascript: L('function contar(n) {', '  return contar(n + 1);', '}', 'contar(1);'),
+              python: L('def contar(n):', '    return contar(n + 1)', 'contar(1)'),
+              java: L('static int contar(int n) {', '  return contar(n + 1);', '}', 'contar(1);'),
+              csharp: L('int contar(int n) {', '  return contar(n + 1);', '}', 'contar(1);'),
+            },
             highlight: [2],
-            output: ['RangeError: Maximum call stack size exceeded'],
+            output: {
+              javascript: ['RangeError: Maximum call stack size exceeded'],
+              python: ['RecursionError: maximum recursion depth exceeded'],
+              java: ['Exception in thread "main" java.lang.StackOverflowError'],
+              csharp: ['Stack overflow.'],
+            },
             note: 'Nenhuma condição para parar.',
           },
         },
@@ -629,14 +676,24 @@ export const phase: Phase = {
       {
         type: 'output',
         prompt: 'O que o código escreve?',
-        code: L('let a = [1, 2];', 'let b = a;', 'b.push(3);', 'console.log(a.length);'),
+        code: {
+          javascript: L('let a = [1, 2];', 'let b = a;', 'b.push(3);', 'console.log(a.length);'),
+          python: L('a = [1, 2]', 'b = a', 'b.append(3)', 'print(len(a))'),
+          java: L('List<Integer> a = new ArrayList<>(List.of(1, 2));', 'List<Integer> b = a;', 'b.add(3);', 'System.out.println(a.size());'),
+          csharp: L('List<int> a = new List<int> { 1, 2 };', 'List<int> b = a;', 'b.Add(3);', 'Console.WriteLine(a.Count);'),
+        },
         answer: '3',
-        explanation: '`b = a` copia a referência: há um único array. O push por b o altera, e a enxerga o novo item. Tamanho 3.',
+        explanation: '`b = a` copia a referência: há uma única lista. O {{js=push | py=append | java=add | cs=Add}} por b a altera, e a enxerga o novo item. Tamanho 3.',
       },
       {
         type: 'mcq',
         prompt: 'Qual a complexidade deste trecho (dois laços **em sequência**, não aninhados)?',
-        code: L('for (let i = 0; i < n; i++) { /* ... */ }', 'for (let j = 0; j < n; j++) { /* ... */ }'),
+        code: {
+          javascript: L('for (let i = 0; i < n; i++) { /* ... */ }', 'for (let j = 0; j < n; j++) { /* ... */ }'),
+          python: L('for i in range(n):', '    ...', 'for j in range(n):', '    ...'),
+          java: L('for (int i = 0; i < n; i++) { /* ... */ }', 'for (int j = 0; j < n; j++) { /* ... */ }'),
+          csharp: L('for (int i = 0; i < n; i++) { /* ... */ }', 'for (int j = 0; j < n; j++) { /* ... */ }'),
+        },
         options: ['O(1)', 'O(n)', 'O(n²)', 'O(log n)'],
         answer: 1,
         explanation: 'Um laço faz n passos e o outro mais n: 2n passos. Big-O ignora a constante 2, então é O(n). Só laços **aninhados** multiplicam.',
@@ -644,9 +701,14 @@ export const phase: Phase = {
       {
         type: 'bugline',
         prompt: 'Esta função deveria somar 1 + 2 + ... + n. Em qual linha está o bug?',
-        code: L('function soma(n) {', '  if (n === 0) return 0;', '  return n + soma(n + 1);', '}'),
-        answer: 3,
-        explanation: 'O argumento deveria diminuir (n − 1) para chegar ao caso base n === 0. Com n + 1 ele se afasta do caso base e a pilha estoura.',
+        code: {
+          javascript: L('function soma(n) {', '  if (n === 0) return 0;', '  return n + soma(n + 1);', '}'),
+          python: L('def soma(n):', '    if n == 0:', '        return 0', '    return n + soma(n + 1)'),
+          java: L('static int soma(int n) {', '  if (n == 0) return 0;', '  return n + soma(n + 1);', '}'),
+          csharp: L('int soma(int n) {', '  if (n == 0) return 0;', '  return n + soma(n + 1);', '}'),
+        },
+        answer: { javascript: 3, python: 4, java: 3, csharp: 3 },
+        explanation: 'O argumento deveria diminuir (n − 1) para chegar ao caso base {{js=n === 0 | py=n == 0 | java=n == 0 | cs=n == 0}}. Com n + 1 ele se afasta do caso base e a pilha estoura.',
       },
       {
         type: 'order',
@@ -662,15 +724,15 @@ export const phase: Phase = {
       },
       {
         type: 'multi',
-        prompt: 'Marque todas as afirmações **verdadeiras** sobre referências em JavaScript.',
+        prompt: 'Marque todas as afirmações **verdadeiras** sobre referências em {{js=JavaScript | py=Python | java=Java | cs=C#}}.',
         options: [
-          'Em `let b = a`, com `a` sendo um array, `b` aponta para o mesmo array',
-          'Em `let y = x`, com `x` sendo número, mudar `y` também muda `x`',
-          'Uma função que recebe um array pode alterá-lo com `push`',
-          '`[...x]` cria um array novo e independente com os mesmos itens',
+          'Em {{js=`let b = a` | py=`b = a` | java=`List<Integer> b = a` | cs=`List<int> b = a`}}, com `a` sendo uma lista, `b` aponta para a mesma lista',
+          'Em {{js=`let y = x` | py=`y = x` | java=`int y = x` | cs=`int y = x`}}, com `x` sendo número, mudar `y` também muda `x`',
+          'Uma função que recebe uma lista pode alterá-la com {{js=`push` | py=`append` | java=`add` | cs=`Add`}}',
+          '{{js=`[...x]` | py=`list(x)` | java=`new ArrayList<>(x)` | cs=`new List<int>(x)`}} cria uma lista nova e independente com os mesmos itens',
         ],
         answers: [0, 2, 3],
-        explanation: 'Arrays são passados e copiados por referência, então a e b compartilham o objeto e uma função pode alterá-lo. `[...x]` faz uma cópia. Números são copiados por valor: a segunda afirmação é falsa.',
+        explanation: 'Listas são passadas e copiadas por referência, então a e b compartilham o objeto e uma função pode alterá-lo. {{js=`[...x]` | py=`list(x)` | java=`new ArrayList<>(x)` | cs=`new List<int>(x)`}} faz uma cópia. Números são copiados por valor: a segunda afirmação é falsa.',
       },
       {
         type: 'mcq',
@@ -682,7 +744,12 @@ export const phase: Phase = {
       {
         type: 'output',
         prompt: 'O que o código escreve?',
-        code: L('function f(n) {', '  if (n === 0) return 0;', '  return (n % 2) + f(n - 1);', '}', 'console.log(f(5));'),
+        code: {
+          javascript: L('function f(n) {', '  if (n === 0) return 0;', '  return (n % 2) + f(n - 1);', '}', 'console.log(f(5));'),
+          python: L('def f(n):', '    if n == 0:', '        return 0', '    return (n % 2) + f(n - 1)', 'print(f(5))'),
+          java: L('static int f(int n) {', '  if (n == 0) return 0;', '  return (n % 2) + f(n - 1);', '}', 'System.out.println(f(5));'),
+          csharp: L('int f(int n) {', '  if (n == 0) return 0;', '  return (n % 2) + f(n - 1);', '}', 'Console.WriteLine(f(5));'),
+        },
         answer: '3',
         explanation: 'f(5) = 1 + f(4); f(4) = 0 + f(3); f(3) = 1 + f(2); f(2) = 0 + f(1); f(1) = 1 + f(0); f(0) = 0. Soma: 1+0+1+0+1 = 3 (conta os números ímpares de 1 a 5).',
       },
