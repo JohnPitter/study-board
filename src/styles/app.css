@@ -966,6 +966,7 @@
 .challenge-card { padding: 24px; }
 .challenge-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .challenge-progress { margin-bottom: 22px; }
+.challenge-progress .stepper-label { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .challenge-intro { display: grid; gap: 16px; }
 .stat-row { display: flex; flex-wrap: wrap; gap: 10px; }
 .stat {

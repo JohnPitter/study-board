@@ -89,7 +89,7 @@ export function DisciplinePage({ id }: { id: string }) {
                         <span className="grow">
                           <div className="t">{ph.challenge.title}</div>
                           <div className="s">
-                            {ph.challenge.questionCount} questões · passa com {passPercentOf(ph.challenge)}%
+                            {ph.challenge.questionCount} {ph.challenge.questionCount === 1 ? 'questão' : 'questões'} · passa com {passPercentOf(ph.challenge)}%
                             {ch ? ` · melhor nota ${ch.best}% em ${ch.attempts} tentativa${ch.attempts === 1 ? '' : 's'}` : ''}
                           </div>
                         </span>
