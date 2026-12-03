@@ -757,12 +757,32 @@ export const phase: Phase = {
       {
         type: 'bugline',
         prompt: 'Uma auditoria achou dado sensível nos logs. Em qual linha o código registra o dado que **não deveria**?',
-        code: `async function pagar(pedido, cartao) {
+        code: {
+          javascript: `async function pagar(pedido, cartao) {
   logger.info("pagamento iniciado", { pedido: pedido.id });
   const r = await gateway.cobrar(cartao, pedido.total);
   logger.info("pagamento aprovado", { numero: cartao.numero, pedido: pedido.id });
   return r;
 }`,
+          python: `async def pagar(pedido, cartao):
+    logger.info("pagamento iniciado", extra={"pedido": pedido.id})
+    r = await gateway.cobrar(cartao, pedido.total)
+    logger.info("pagamento aprovado", extra={"numero": cartao.numero, "pedido": pedido.id})
+    return r`,
+          java: `Resposta pagar(Pedido pedido, Cartao cartao) {
+    log.info("pagamento iniciado pedido={}", pedido.id());
+    Resposta r = gateway.cobrar(cartao, pedido.total());
+    log.info("pagamento aprovado numero={} pedido={}", cartao.numero(), pedido.id());
+    return r;
+}`,
+          csharp: `async Task<Resposta> PagarAsync(Pedido pedido, Cartao cartao)
+{
+    logger.LogInformation("pagamento iniciado {Pedido}", pedido.Id);
+    var r = await gateway.CobrarAsync(cartao, pedido.Total);
+    logger.LogInformation("pagamento aprovado {Numero} {Pedido}", cartao.Numero, pedido.Id);
+    return r;
+}`,
+        },
         answer: 4,
         explanation:
           'A linha 4 grava o número do cartão. O log deve conter só o id do pedido e, no máximo, os 4 últimos dígitos. As demais linhas registram identificadores seguros.',
@@ -777,12 +797,25 @@ export const phase: Phase = {
       {
         type: 'output',
         prompt: 'Que valor este código escreve? (p90 pelo método do posto mais próximo)',
-        code: `const t = [120, 90, 4000, 110, 95, 105, 100, 115, 98, 102];
+        code: {
+          javascript: `const t = [120, 90, 4000, 110, 95, 105, 100, 115, 98, 102];
 t.sort((a, b) => a - b);
 console.log(t[Math.ceil(0.9 * t.length) - 1]);`,
+          python: `import math
+
+t = [120, 90, 4000, 110, 95, 105, 100, 115, 98, 102]
+t.sort()
+print(t[math.ceil(0.9 * len(t)) - 1])`,
+          java: `int[] t = {120, 90, 4000, 110, 95, 105, 100, 115, 98, 102};
+Arrays.sort(t);
+System.out.println(t[(int) Math.ceil(0.9 * t.length) - 1]);`,
+          csharp: `int[] t = { 120, 90, 4000, 110, 95, 105, 100, 115, 98, 102 };
+Array.Sort(t);
+Console.WriteLine(t[(int)Math.Ceiling(0.9 * t.Length) - 1]);`,
+        },
         answer: '120',
         explanation:
-          'Ordenado: 90, 95, 98, 100, 102, 105, 110, 115, 120, 4000. `Math.ceil(0.9 × 10) − 1` = 8, e o índice 8 vale 120. O valor 4000 é o único acima do p90: a média seria 493,5 ms, mas o percentil ignora o extremo.',
+          'Ordenado: 90, 95, 98, 100, 102, 105, 110, 115, 120, 4000. `{{js=Math.ceil | py=math.ceil | java=Math.ceil | cs=Math.Ceiling}}(0.9 × 10) − 1` = 8, e o índice 8 vale 120. O valor 4000 é o único acima do p90: a média seria 493,5 ms, mas o percentil ignora o extremo.',
       },
       {
         type: 'mcq',

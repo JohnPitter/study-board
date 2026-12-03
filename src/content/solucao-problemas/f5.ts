@@ -635,8 +635,8 @@ export const phase: Phase = {
           },
           visual: {
             type: 'code',
-            lang: 'js',
-            code: `// banco aceita 100 conexões
+            code: {
+              javascript: `// banco aceita 100 conexões
 const LIMITE_BANCO = 100;
 const RESERVA = 10;       // migrações, admin
 const MAX_INSTANCIAS = 6; // teto do autoscaler
@@ -644,7 +644,28 @@ const MAX_INSTANCIAS = 6; // teto do autoscaler
 const POOL = Math.floor(
   (LIMITE_BANCO - RESERVA) / MAX_INSTANCIAS
 ); // 15 por instância`,
-            highlight: [6, 7, 8],
+              python: `# banco aceita 100 conexões
+LIMITE_BANCO = 100
+RESERVA = 10         # migrações, admin
+MAX_INSTANCIAS = 6   # teto do autoscaler
+
+POOL = (LIMITE_BANCO - RESERVA) // MAX_INSTANCIAS  # 15 por instância`,
+              java: `// banco aceita 100 conexões
+final int LIMITE_BANCO = 100;
+final int RESERVA = 10;        // migrações, admin
+final int MAX_INSTANCIAS = 6;  // teto do autoscaler
+
+// divisão inteira: arredonda para baixo
+final int POOL = (LIMITE_BANCO - RESERVA) / MAX_INSTANCIAS; // 15 por instância`,
+              csharp: `// banco aceita 100 conexões
+const int LIMITE_BANCO = 100;
+const int RESERVA = 10;        // migrações, admin
+const int MAX_INSTANCIAS = 6;  // teto do autoscaler
+
+// divisão inteira: arredonda para baixo
+const int POOL = (LIMITE_BANCO - RESERVA) / MAX_INSTANCIAS; // 15 por instância`,
+            },
+            highlight: { javascript: [6, 7, 8], python: [6], java: [6, 7], csharp: [6, 7] },
             vars: [{ name: 'POOL', value: '15', changed: true }],
           },
         },
@@ -796,12 +817,32 @@ const POOL = Math.floor(
       {
         type: 'output',
         prompt: 'Cada iteração é um segundo. Quantas mensagens ficam na fila no final?',
-        code: `let fila = 0;
+        code: {
+          javascript: `let fila = 0;
 for (let s = 1; s <= 5; s++) {
   fila += 300;                    // chegam
   fila -= Math.min(fila, 200);    // worker processa
 }
 console.log(fila);`,
+          python: `fila = 0
+for s in range(1, 6):
+    fila += 300                   # chegam
+    fila -= min(fila, 200)        # worker processa
+print(fila)`,
+          java: `int fila = 0;
+for (int s = 1; s <= 5; s++) {
+    fila += 300;                      // chegam
+    fila -= Math.min(fila, 200);      // worker processa
+}
+System.out.println(fila);`,
+          csharp: `int fila = 0;
+for (int s = 1; s <= 5; s++)
+{
+    fila += 300;                      // chegam
+    fila -= Math.Min(fila, 200);      // worker processa
+}
+Console.WriteLine(fila);`,
+        },
         answer: '500',
         explanation:
           'A cada segundo entram 300 e saem 200, então a fila ganha 100. Depois de 5 segundos: 5 × 100 = 500. (Confira: após cada passo a fila vale 100, 200, 300, 400, 500.)',

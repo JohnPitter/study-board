@@ -267,23 +267,62 @@ export const phase: Phase = {
           ],
           visual: {
             type: 'code',
-            lang: 'js',
-            code: `const pedidos = await db.query(
-  'SELECT * FROM pedidos LIMIT 100'
-);
-
-for (const p of pedidos) {
-  p.cliente = await db.query(
-    'SELECT * FROM clientes WHERE id = ?',
-    [p.cliente_id]
+            code: {
+              javascript: `async function listarPedidos(db) {
+  const pedidos = await db.query(
+    'SELECT * FROM pedidos LIMIT 100'
   );
+
+  for (const p of pedidos) {
+    p.cliente = await db.query(
+      'SELECT * FROM clientes WHERE id = ?',
+      [p.cliente_id]
+    );
+  }
+  return pedidos;
 }`,
-            highlight: [5, 6, 7, 8, 9],
+              python: `def listar_pedidos(db):
+    pedidos = db.query("SELECT * FROM pedidos LIMIT 100")
+
+    for p in pedidos:
+        p["cliente"] = db.query(
+            "SELECT * FROM clientes WHERE id = ?",
+            [p["cliente_id"]],
+        )
+    return pedidos`,
+              java: `interface Db { List<Map<String, Object>> query(String sql, Object... params); }
+
+List<Map<String, Object>> listarPedidos(Db db) {
+    List<Map<String, Object>> pedidos = db.query("SELECT * FROM pedidos LIMIT 100");
+
+    for (Map<String, Object> p : pedidos) {
+        p.put("cliente", db.query(
+            "SELECT * FROM clientes WHERE id = ?",
+            p.get("cliente_id")));
+    }
+    return pedidos;
+}`,
+              csharp: `interface IDb { Task<List<Dictionary<string, object>>> QueryAsync(string sql, params object[] args); }
+
+async Task<List<Dictionary<string, object>>> ListarPedidosAsync(IDb db)
+{
+    var pedidos = await db.QueryAsync("SELECT * FROM pedidos LIMIT 100");
+
+    foreach (var p in pedidos)
+    {
+        p["cliente"] = await db.QueryAsync(
+            "SELECT * FROM clientes WHERE id = ?",
+            p["cliente_id"]);
+    }
+    return pedidos;
+}`,
+            },
+            highlight: { javascript: [6, 7, 8, 9, 10, 11], python: [4, 5, 6, 7, 8], java: [6, 7, 8, 9, 10, 11], csharp: [7, 8, 9, 10, 11, 12, 13] },
             vars: [
               { name: 'pedidos.length', value: '100' },
               { name: 'consultas', value: '1 + 100 = 101', changed: true },
             ],
-            note: 'O `await` dentro do laço executa uma consulta de cada vez.',
+            note: 'A chamada ao banco {{js=com `await` | py=feita | java=feita | cs=com `await`}} dentro do laço executa uma consulta de cada vez.',
           },
         },
         {
@@ -307,7 +346,7 @@ for (const p of pedidos) {
           ],
           callout: {
             label: 'REPARE',
-            text: 'Sinal de alerta: uma consulta dentro de um laço. Se o `await` do banco está dentro de um `for`, confira se dá para tirar de lá.',
+            text: 'Sinal de alerta: uma consulta dentro de um laço. Se a chamada ao banco ({{js=`await db.query` | py=`db.query` | java=`db.query` | cs=`await db.QueryAsync`}}) está dentro de um laço, confira se dá para tirar de lá.',
           },
           visual: {
             type: 'code',
@@ -852,15 +891,35 @@ LIMIT 20;`,
       {
         type: 'bugline',
         prompt: 'Este código carrega 50 pedidos com o cliente de cada um. Em qual linha está a consulta que se repete a cada pedido (o padrão **N+1**)?',
-        code: `const pedidos = await db.query("SELECT * FROM pedidos LIMIT 50");
+        code: {
+          javascript: `const pedidos = await db.query("SELECT * FROM pedidos LIMIT 50");
 const out = [];
 for (const p of pedidos) {
   const c = await db.query("SELECT * FROM clientes WHERE id = ?", [p.cliente_id]);
   out.push({ ...p, cliente: c[0] });
 }`,
-        answer: 4,
+          python: `pedidos = db.query("SELECT * FROM pedidos LIMIT 50")
+out = []
+for p in pedidos:
+    c = db.query("SELECT * FROM clientes WHERE id = ?", [p["cliente_id"]])
+    out.append({**p, "cliente": c[0]})`,
+          java: `List<Map<String, Object>> pedidos = db.query("SELECT * FROM pedidos LIMIT 50");
+List<Map<String, Object>> out = new ArrayList<>();
+for (Map<String, Object> p : pedidos) {
+    List<Map<String, Object>> c = db.query("SELECT * FROM clientes WHERE id = ?", p.get("cliente_id"));
+    out.add(Map.of("pedido", p, "cliente", c.get(0)));
+}`,
+          csharp: `var pedidos = await db.QueryAsync("SELECT * FROM pedidos LIMIT 50");
+var saida = new List<object>();
+foreach (var p in pedidos)
+{
+    var c = await db.QueryAsync("SELECT * FROM clientes WHERE id = ?", p["cliente_id"]);
+    saida.Add(new { Pedido = p, Cliente = c[0] });
+}`,
+        },
+        answer: { javascript: 4, python: 4, java: 4, csharp: 5 },
         explanation:
-          'A linha 4 executa uma consulta ao banco a cada volta do laço: 50 consultas além da primeira. A solução é buscar todos os clientes de uma vez com IN ou usar JOIN na consulta principal.',
+          'A linha {{js=4 | py=4 | java=4 | cs=5}} executa uma consulta ao banco a cada volta do laço: 50 consultas além da primeira. A solução é buscar todos os clientes de uma vez com IN ou usar JOIN na consulta principal.',
       },
       {
         type: 'order',
@@ -878,14 +937,30 @@ for (const p of pedidos) {
       {
         type: 'output',
         prompt: 'Simulando uma paginação por cursor em memória, o que este código escreve?',
-        code: `const itens = [10, 20, 30, 40, 50, 60, 70];
+        code: {
+          javascript: `const itens = [10, 20, 30, 40, 50, 60, 70];
 const ultimoId = 30;
 const pagina = itens.filter(x => x > ultimoId).slice(0, 3);
 console.log(pagina.join(","));`,
+          python: `itens = [10, 20, 30, 40, 50, 60, 70]
+ultimo_id = 30
+pagina = [x for x in itens if x > ultimo_id][:3]
+print(",".join(str(x) for x in pagina))`,
+          java: `import java.util.stream.Collectors;
+
+List<Integer> itens = List.of(10, 20, 30, 40, 50, 60, 70);
+int ultimoId = 30;
+String pagina = itens.stream().filter(x -> x > ultimoId).limit(3).map(String::valueOf).collect(Collectors.joining(","));
+System.out.println(pagina);`,
+          csharp: `int[] itens = { 10, 20, 30, 40, 50, 60, 70 };
+int ultimoId = 30;
+var pagina = itens.Where(x => x > ultimoId).Take(3);
+Console.WriteLine(string.Join(",", pagina));`,
+        },
         answer: '40,50,60',
         accept: ['40, 50, 60'],
         explanation:
-          'O filtro faz o papel do `WHERE id > ultimoId`: sobram 40, 50, 60 e 70. O `slice(0, 3)` é o `LIMIT 3`. O cursor é o último item visto (30), sem precisar saber em qual página estamos.',
+          'O filtro faz o papel do `WHERE id > ultimoId`: sobram 40, 50, 60 e 70. O {{js=`slice(0, 3)` | py=`[:3]` | java=`limit(3)` | cs=`Take(3)`}} é o `LIMIT 3`. O cursor é o último item visto (30), sem precisar saber em qual página estamos.',
       },
       {
         type: 'numeric',
