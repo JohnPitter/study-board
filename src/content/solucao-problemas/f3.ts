@@ -268,56 +268,40 @@ export const phase: Phase = {
           visual: {
             type: 'code',
             code: {
-              javascript: `async function listarPedidos(db) {
-  const pedidos = await db.query(
-    'SELECT * FROM pedidos LIMIT 100'
+              javascript: `const pedidos = await db.query(
+  'SELECT * FROM pedidos LIMIT 100'
+);
+
+for (const p of pedidos) {
+  p.cliente = await db.query(
+    'SELECT * FROM clientes WHERE id = ?',
+    [p.cliente_id]
   );
-
-  for (const p of pedidos) {
-    p.cliente = await db.query(
-      'SELECT * FROM clientes WHERE id = ?',
-      [p.cliente_id]
-    );
-  }
-  return pedidos;
 }`,
-              python: `def listar_pedidos(db):
-    pedidos = db.query("SELECT * FROM pedidos LIMIT 100")
+              python: `pedidos = db.query("SELECT * FROM pedidos LIMIT 100")
 
-    for p in pedidos:
-        p["cliente"] = db.query(
-            "SELECT * FROM clientes WHERE id = ?",
-            [p["cliente_id"]],
-        )
-    return pedidos`,
-              java: `interface Db { List<Map<String, Object>> query(String sql, Object... params); }
+for p in pedidos:
+    p["cliente"] = db.query(
+        "SELECT * FROM clientes WHERE id = ?",
+        [p["cliente_id"]],
+    )`,
+              java: `List<Map<String, Object>> pedidos = db.query("SELECT * FROM pedidos LIMIT 100");
 
-List<Map<String, Object>> listarPedidos(Db db) {
-    List<Map<String, Object>> pedidos = db.query("SELECT * FROM pedidos LIMIT 100");
-
-    for (Map<String, Object> p : pedidos) {
-        p.put("cliente", db.query(
-            "SELECT * FROM clientes WHERE id = ?",
-            p.get("cliente_id")));
-    }
-    return pedidos;
+for (Map<String, Object> p : pedidos) {
+    p.put("cliente", db.query(
+        "SELECT * FROM clientes WHERE id = ?",
+        p.get("cliente_id")));
 }`,
-              csharp: `interface IDb { Task<List<Dictionary<string, object>>> QueryAsync(string sql, params object[] args); }
+              csharp: `var pedidos = await db.QueryAsync("SELECT * FROM pedidos LIMIT 100");
 
-async Task<List<Dictionary<string, object>>> ListarPedidosAsync(IDb db)
+foreach (var p in pedidos)
 {
-    var pedidos = await db.QueryAsync("SELECT * FROM pedidos LIMIT 100");
-
-    foreach (var p in pedidos)
-    {
-        p["cliente"] = await db.QueryAsync(
-            "SELECT * FROM clientes WHERE id = ?",
-            p["cliente_id"]);
-    }
-    return pedidos;
+    p["cliente"] = await db.QueryAsync(
+        "SELECT * FROM clientes WHERE id = ?",
+        p["cliente_id"]);
 }`,
             },
-            highlight: { javascript: [6, 7, 8, 9, 10, 11], python: [4, 5, 6, 7, 8], java: [6, 7, 8, 9, 10, 11], csharp: [7, 8, 9, 10, 11, 12, 13] },
+            highlight: { javascript: [5, 6, 7, 8, 9], python: [3, 4, 5, 6, 7], java: [3, 4, 5, 6, 7], csharp: [3, 4, 5, 6, 7, 8] },
             vars: [
               { name: 'pedidos.length', value: '100' },
               { name: 'consultas', value: '1 + 100 = 101', changed: true },

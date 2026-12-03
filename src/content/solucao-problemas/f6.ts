@@ -522,27 +522,13 @@ export const phase: Phase = {
     if flags.ativo("novo-calculo-frete", usuario):
         return calcular_frete_novo(pedido)
     return calcular_frete_atual(pedido)`,
-              java: `record Pedido(double total) {}
-interface Flags { boolean ativo(String nome, String usuario); }
-double calcularFreteNovo(Pedido pedido) {
-    return pedido.total() * 0.04;
-}
-double calcularFreteAtual(Pedido pedido) {
-    return pedido.total() * 0.05;
-}
-
-double calcularFrete(Pedido pedido, String usuario, Flags flags) {
+              java: `double calcularFrete(Pedido pedido, Usuario usuario) {
     if (flags.ativo("novo-calculo-frete", usuario)) {
         return calcularFreteNovo(pedido);
     }
     return calcularFreteAtual(pedido);
 }`,
-              csharp: `record Pedido(double Total);
-interface IFlags { bool Ativo(string nome, string usuario); }
-double CalcularFreteNovo(Pedido pedido) => pedido.Total * 0.04;
-double CalcularFreteAtual(Pedido pedido) => pedido.Total * 0.05;
-
-double CalcularFrete(Pedido pedido, string usuario, IFlags flags)
+              csharp: `double CalcularFrete(Pedido pedido, Usuario usuario)
 {
     if (flags.Ativo("novo-calculo-frete", usuario))
     {
@@ -551,7 +537,7 @@ double CalcularFrete(Pedido pedido, string usuario, IFlags flags)
     return CalcularFreteAtual(pedido);
 }`,
             },
-            highlight: { javascript: [2, 3], python: [2, 3], java: [11, 12], csharp: [8, 9, 10, 11] },
+            highlight: { javascript: [2, 3], python: [2, 3], java: [2, 3], csharp: [3, 4, 5, 6] },
             note: 'Liga para 1%, 10%, 100%. Desliga em segundos.',
           },
         },
@@ -577,18 +563,14 @@ double CalcularFrete(Pedido pedido, string usuario, IFlags flags)
         return flag_store.get("novo-frete") == "on"
     except Exception:
         return False   # padrão seguro`,
-              java: `interface FlagStore { String get(String nome) throws Exception; }
-
-boolean novoFreteAtivo(FlagStore flagStore) {
+              java: `boolean novoFreteAtivo() {
     try {
         return "on".equals(flagStore.get("novo-frete"));
     } catch (Exception e) {
         return false;   // padrão seguro
     }
 }`,
-              csharp: `interface IFlagStore { string Get(string nome); }
-
-bool NovoFreteAtivo(IFlagStore flagStore)
+              csharp: `bool NovoFreteAtivo()
 {
     try
     {
@@ -600,7 +582,7 @@ bool NovoFreteAtivo(IFlagStore flagStore)
     }
 }`,
             },
-            highlight: { javascript: [5], python: [5], java: [7], csharp: [11] },
+            highlight: { javascript: [5], python: [5], java: [5], csharp: [9] },
             note: 'Falhou ao ler a flag? Fica com o comportamento atual.',
           },
         },
