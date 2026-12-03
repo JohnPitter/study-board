@@ -201,21 +201,41 @@ export const phase: Phase = {
           title: 'Sua vez: colocar o limite',
           kind: 'pratica',
           body: [
-            'O código ao lado chama o frete sem nenhum limite. Na versão de baixo, o `fetch` é cancelado depois de 800 ms e cai num erro que você pode tratar.',
+            'O código ao lado chama o frete sem nenhum limite. Na versão de baixo, {{js=o `fetch` | py=o `urlopen` | java=o `send` | cs=o `GetStringAsync`}} é cancelado depois de 800 ms e cai num erro que você pode tratar.',
             'Responda: com o p99 do frete em 300 ms, qual timeout de leitura faz mais sentido?',
           ],
           visual: {
             type: 'code',
-            lang: 'js',
-            code: `// ANTES: espera para sempre
+            code: {
+              javascript: `// ANTES: espera para sempre
 const r = await fetch(urlFrete);
 
 // DEPOIS: desiste em 800 ms
 const r = await fetch(urlFrete, {
   signal: AbortSignal.timeout(800),
 });`,
-            highlight: [6, 7],
-            note: 'AbortSignal.timeout cancela a requisição e lança um erro.',
+              python: `# ANTES: espera para sempre
+r = urllib.request.urlopen(url_frete)
+
+# DEPOIS: desiste em 800 ms
+r = urllib.request.urlopen(url_frete, timeout=0.8)`,
+              java: `// ANTES: espera para sempre
+var antes = cliente.send(HttpRequest.newBuilder(URI.create(urlFrete)).build(), BodyHandlers.ofString());
+
+// DEPOIS: desiste em 800 ms
+var req = HttpRequest.newBuilder(URI.create(urlFrete))
+    .timeout(Duration.ofMillis(800))
+    .build();
+var depois = cliente.send(req, BodyHandlers.ofString());`,
+              csharp: `// ANTES: sem limite próprio (o padrão do HttpClient é 100 s)
+var r = await cliente.GetStringAsync(urlFrete);
+
+// DEPOIS: desiste em 800 ms
+using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(800));
+var r = await cliente.GetStringAsync(urlFrete, cts.Token);`,
+            },
+            highlight: { javascript: [6, 7], python: [5], java: [6, 7], csharp: [5, 6] },
+            note: '{{js=`AbortSignal.timeout` cancela a requisição e lança um erro. | py=`timeout=0.8` faz o `urlopen` desistir e lançar um erro (`TimeoutError`). | java=`timeout(Duration.ofMillis(800))` faz o `send` desistir com `HttpTimeoutException`. | cs=O `CancellationTokenSource` cancela a requisição e lança `TaskCanceledException`.}}',
           },
           check: {
             type: 'mcq',
@@ -413,8 +433,8 @@ const r = await fetch(urlFrete, {
           ],
           visual: {
             type: 'code',
-            lang: 'js',
-            code: `async function comRetry(fn, max = 4) {
+            code: {
+              javascript: `async function comRetry(fn, max = 4) {
   let espera = 200;
   for (let t = 1; t <= max; t++) {
     try {
@@ -426,7 +446,49 @@ const r = await fetch(urlFrete, {
     }
   }
 }`,
-            highlight: [7, 8, 9],
+              python: `def com_retry(fn, max_tentativas=4):
+    espera = 200
+    for t in range(1, max_tentativas + 1):
+        try:
+            return fn()
+        except Exception as e:
+            if t == max_tentativas or not transitorio(e):
+                raise
+            time.sleep(random.random() * espera / 1000)
+            espera = min(espera * 2, 5000)`,
+              java: `<T> T comRetry(Callable<T> fn, int max) throws Exception {
+    long espera = 200;
+    for (int t = 1; t <= max; t++) {
+        try {
+            return fn.call();
+        } catch (Exception e) {
+            if (t == max || !transitorio(e)) throw e;
+            Thread.sleep((long) (Math.random() * espera));
+            espera = Math.min(espera * 2, 5000);
+        }
+    }
+    throw new IllegalStateException("max precisa ser >= 1");
+}`,
+              csharp: `async Task<T> ComRetryAsync<T>(Func<Task<T>> fn, int max = 4)
+{
+    int espera = 200;
+    for (int t = 1; t <= max; t++)
+    {
+        try
+        {
+            return await fn();
+        }
+        catch (Exception e)
+        {
+            if (t == max || !Transitorio(e)) throw;
+            await Task.Delay((int)(Random.Shared.NextDouble() * espera));
+            espera = Math.Min(espera * 2, 5000);
+        }
+    }
+    throw new InvalidOperationException("max precisa ser >= 1");
+}`,
+            },
+            highlight: { javascript: [7, 8, 9], python: [7, 8, 9, 10], java: [7, 8, 9], csharp: [13, 14, 15] },
             vars: [
               { name: 'max', value: '4' },
               { name: 'espera', value: '200 → 400 → 800', changed: true },
@@ -610,8 +672,8 @@ const r = await fetch(urlFrete, {
           ],
           visual: {
             type: 'code',
-            lang: 'js',
-            code: `async function chamarFrete(cep) {
+            code: {
+              javascript: `async function chamarFrete(cep) {
   if (breaker.aberto()) return freteEstimado(cep);
   try {
     const r = await frete.calcular(cep);
@@ -622,7 +684,44 @@ const r = await fetch(urlFrete, {
     return freteEstimado(cep);
   }
 }`,
-            highlight: [2, 9],
+              python: `def chamar_frete(cep):
+    if breaker.aberto():
+        return frete_estimado(cep)
+    try:
+        r = frete.calcular(cep)
+        breaker.sucesso()
+        return r
+    except Exception:
+        breaker.falha()
+        return frete_estimado(cep)`,
+              java: `double chamarFrete(String cep) {
+    if (breaker.aberto()) return freteEstimado(cep);
+    try {
+        double r = frete.calcular(cep);
+        breaker.sucesso();
+        return r;
+    } catch (Exception e) {
+        breaker.falha();
+        return freteEstimado(cep);
+    }
+}`,
+              csharp: `async Task<decimal> ChamarFreteAsync(string cep)
+{
+    if (breaker.Aberto()) return FreteEstimado(cep);
+    try
+    {
+        var r = await frete.CalcularAsync(cep);
+        breaker.Sucesso();
+        return r;
+    }
+    catch (Exception)
+    {
+        breaker.Falha();
+        return FreteEstimado(cep);
+    }
+}`,
+            },
+            highlight: { javascript: [2, 9], python: [2, 3, 10], java: [2, 9], csharp: [3, 14] },
             note: 'Aberto ou com falha: o cliente recebe o frete estimado.',
           },
           check: {
@@ -750,12 +849,12 @@ const r = await fetch(urlFrete, {
           kind: 'exemplo',
           body: [
             'O esqueleto é pequeno: procurar a chave, devolver o guardado se existir, senão fazer o trabalho e guardar. O guardado inclui a resposta que o cliente já deveria ter recebido.',
-            'Mas há um buraco: se **duas requisições com a mesma chave chegarem ao mesmo tempo**, as duas podem passar pela linha 3 antes de qualquer uma gravar. Na prática, a chave deve ser **reservada** antes de cobrar, com uma restrição de unicidade no banco.',
+            'Mas há um buraco: se **duas requisições com a mesma chave chegarem ao mesmo tempo**, as duas podem passar pela linha {{js=3 | py=3 | java=3 | cs=4}} antes de qualquer uma gravar. Na prática, a chave deve ser **reservada** antes de cobrar, com uma restrição de unicidade no banco.',
           ],
           visual: {
             type: 'code',
-            lang: 'js',
-            code: `async function pagar(req) {
+            code: {
+              javascript: `async function pagar(req) {
   const chave = req.header('Idempotency-Key');
   const salvo = await chaves.buscar(chave);
   if (salvo) return salvo.resposta;   // repetição
@@ -764,7 +863,36 @@ const r = await fetch(urlFrete, {
   await chaves.guardar(chave, r);
   return r;
 }`,
-            highlight: [3, 4],
+              python: `def pagar(req):
+    chave = req.header("Idempotency-Key")
+    salvo = chaves.buscar(chave)
+    if salvo:
+        return salvo.resposta   # repetição
+
+    r = gateway.cobrar(req.valor)
+    chaves.guardar(chave, r)
+    return r`,
+              java: `String pagar(Req req) {
+    String chave = req.header("Idempotency-Key");
+    String salvo = chaves.buscar(chave);
+    if (salvo != null) return salvo;   // repetição
+
+    String r = gateway.cobrar(req.valor());
+    chaves.guardar(chave, r);
+    return r;
+}`,
+              csharp: `async Task<string> PagarAsync(Req req)
+{
+    var chave = req.Header("Idempotency-Key");
+    var salvo = await chaves.BuscarAsync(chave);
+    if (salvo != null) return salvo;   // repetição
+
+    var r = await gateway.CobrarAsync(req.Valor);
+    await chaves.GuardarAsync(chave, r);
+    return r;
+}`,
+            },
+            highlight: { javascript: [3, 4], python: [3, 4, 5], java: [3, 4], csharp: [4, 5] },
             note: 'Em produção: reservar a chave (UNIQUE) antes de cobrar.',
           },
         },
@@ -871,15 +999,36 @@ const r = await fetch(urlFrete, {
       {
         type: 'bugline',
         prompt: 'Este cliente chama o serviço de estoque e pode derrubar quem o usa se o estoque travar. Em qual linha está o problema?',
-        code: `async function consultarEstoque(sku) {
+        code: {
+          javascript: `async function consultarEstoque(sku) {
   const url = ESTOQUE_URL + '/itens/' + sku;
   const r = await fetch(url);
   if (!r.ok) throw new Error('estoque indisponivel');
   return r.json();
 }`,
-        answer: 3,
+          python: `def consultar_estoque(sku):
+    url = ESTOQUE_URL + "/itens/" + sku
+    r = requests.get(url)
+    if not r.ok:
+        raise RuntimeError("estoque indisponivel")
+    return r.json()`,
+          java: `String consultarEstoque(String sku) throws Exception {
+    String url = ESTOQUE_URL + "/itens/" + sku;
+    HttpResponse<String> r = cliente.send(HttpRequest.newBuilder(URI.create(url)).build(), BodyHandlers.ofString());
+    if (r.statusCode() >= 400) throw new IllegalStateException("estoque indisponivel");
+    return r.body();
+}`,
+          csharp: `async Task<string> ConsultarEstoqueAsync(string sku)
+{
+    var url = ESTOQUE_URL + "/itens/" + sku;
+    var r = await cliente.GetAsync(url);
+    if (!r.IsSuccessStatusCode) throw new InvalidOperationException("estoque indisponivel");
+    return await r.Content.ReadAsStringAsync();
+}`,
+        },
+        answer: { javascript: 3, python: 3, java: 3, csharp: 4 },
         explanation:
-          'A linha 3 faz `fetch` sem nenhum limite de espera: se o estoque travar, a thread fica presa indefinidamente. A correção é passar `signal: AbortSignal.timeout(...)` com um valor derivado do p99.',
+          'A linha {{js=3 | py=3 | java=3 | cs=4}} faz {{js=`fetch` | py=`requests.get` | java=`send` | cs=`GetAsync`}} sem nenhum limite de espera: se o estoque travar, a thread fica presa indefinidamente. A correção é passar {{js=`signal: AbortSignal.timeout(...)` | py=`timeout=...` | java=`.timeout(Duration...)` no pedido | cs=um `CancellationToken` com tempo limite}} com um valor derivado do p99.',
       },
       {
         type: 'numeric',
@@ -906,13 +1055,36 @@ const r = await fetch(urlFrete, {
       {
         type: 'output',
         prompt: 'Qual valor este código escreve?',
-        code: `let espera = 100;
+        code: {
+          javascript: `let espera = 100;
 let total = 0;
 for (let i = 1; i <= 4; i++) {
   total += espera;
   espera = Math.min(espera * 2, 300);
 }
 console.log(total);`,
+          python: `espera = 100
+total = 0
+for i in range(1, 5):
+    total += espera
+    espera = min(espera * 2, 300)
+print(total)`,
+          java: `int espera = 100;
+int total = 0;
+for (int i = 1; i <= 4; i++) {
+    total += espera;
+    espera = Math.min(espera * 2, 300);
+}
+System.out.println(total);`,
+          csharp: `int espera = 100;
+int total = 0;
+for (int i = 1; i <= 4; i++)
+{
+    total += espera;
+    espera = Math.Min(espera * 2, 300);
+}
+Console.WriteLine(total);`,
+        },
         answer: '900',
         explanation:
           'Iteração 1: soma 100 (espera vira 200). Iteração 2: soma 200 (vira 300). Iteração 3: soma 300 (continua 300 por causa do teto). Iteração 4: soma 300. Total: 100 + 200 + 300 + 300 = 900.',
@@ -955,7 +1127,8 @@ console.log(total);`,
       {
         type: 'bugline',
         prompt: 'O app tenta o pagamento até 3 vezes com uma chave de idempotência. Em qual linha está o bug que anula a proteção?',
-        code: `async function pagarComRetry(pedido) {
+        code: {
+          javascript: `async function pagarComRetry(pedido) {
   for (let t = 1; t <= 3; t++) {
     const chave = crypto.randomUUID();
     try {
@@ -965,9 +1138,44 @@ console.log(total);`,
     }
   }
 }`,
-        answer: 3,
+          python: `async def pagar_com_retry(pedido):
+    for t in range(1, 4):
+        chave = str(uuid.uuid4())
+        try:
+            return await post("/pagamentos", pedido, {"Idempotency-Key": chave})
+        except Exception:
+            await dormir(200 * t)`,
+          java: `String pagarComRetry(Pedido pedido) throws Exception {
+    for (int t = 1; t <= 3; t++) {
+        String chave = UUID.randomUUID().toString();
+        try {
+            return post("/pagamentos", pedido, Map.of("Idempotency-Key", chave));
+        } catch (Exception e) {
+            Thread.sleep(200L * t);
+        }
+    }
+    return null;
+}`,
+          csharp: `async Task<string?> PagarComRetryAsync(Pedido pedido)
+{
+    for (int t = 1; t <= 3; t++)
+    {
+        var chave = Guid.NewGuid().ToString();
+        try
+        {
+            return await PostAsync("/pagamentos", pedido, new() { ["Idempotency-Key"] = chave });
+        }
+        catch (Exception)
+        {
+            await Task.Delay(200 * t);
+        }
+    }
+    return null;
+}`,
+        },
+        answer: { javascript: 3, python: 3, java: 3, csharp: 5 },
         explanation:
-          'A linha 3 gera uma chave **nova a cada tentativa**. Para o servidor, cada tentativa vira uma intenção diferente e ele cobra três vezes. A chave deve ser gerada **uma vez**, antes do `for`, e reutilizada em todas as tentativas.',
+          'A linha {{js=3 | py=3 | java=3 | cs=5}} gera uma chave **nova a cada tentativa**. Para o servidor, cada tentativa vira uma intenção diferente e ele cobra três vezes. A chave deve ser gerada **uma vez**, antes do `for`, e reutilizada em todas as tentativas.',
       },
     ],
   },

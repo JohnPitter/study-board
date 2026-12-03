@@ -511,14 +511,33 @@ export const phase: Phase = {
           ],
           visual: {
             type: 'code',
-            lang: 'js',
-            code: `function calcularFrete(pedido, usuario) {
+            code: {
+              javascript: `function calcularFrete(pedido, usuario) {
   if (flags.ativo('novo-calculo-frete', usuario)) {
     return calcularFreteNovo(pedido);
   }
   return calcularFreteAtual(pedido);
 }`,
-            highlight: [2, 3],
+              python: `def calcular_frete(pedido, usuario):
+    if flags.ativo("novo-calculo-frete", usuario):
+        return calcular_frete_novo(pedido)
+    return calcular_frete_atual(pedido)`,
+              java: `double calcularFrete(Pedido pedido, Usuario usuario) {
+    if (flags.ativo("novo-calculo-frete", usuario)) {
+        return calcularFreteNovo(pedido);
+    }
+    return calcularFreteAtual(pedido);
+}`,
+              csharp: `double CalcularFrete(Pedido pedido, Usuario usuario)
+{
+    if (flags.Ativo("novo-calculo-frete", usuario))
+    {
+        return CalcularFreteNovo(pedido);
+    }
+    return CalcularFreteAtual(pedido);
+}`,
+            },
+            highlight: { javascript: [2, 3], python: [2, 3], java: [2, 3], csharp: [3, 4, 5, 6] },
             note: 'Liga para 1%, 10%, 100%. Desliga em segundos.',
           },
         },
@@ -531,15 +550,39 @@ export const phase: Phase = {
           ],
           visual: {
             type: 'code',
-            lang: 'js',
-            code: `function novoFreteAtivo() {
+            code: {
+              javascript: `function novoFreteAtivo() {
   try {
     return flagStore.get('novo-frete') === 'on';
   } catch (e) {
     return false;   // padrão seguro
   }
 }`,
-            highlight: [5],
+              python: `def novo_frete_ativo():
+    try:
+        return flag_store.get("novo-frete") == "on"
+    except Exception:
+        return False   # padrão seguro`,
+              java: `boolean novoFreteAtivo() {
+    try {
+        return "on".equals(flagStore.get("novo-frete"));
+    } catch (Exception e) {
+        return false;   // padrão seguro
+    }
+}`,
+              csharp: `bool NovoFreteAtivo()
+{
+    try
+    {
+        return flagStore.Get("novo-frete") == "on";
+    }
+    catch (Exception)
+    {
+        return false;   // padrão seguro
+    }
+}`,
+            },
+            highlight: { javascript: [5], python: [5], java: [5], csharp: [9] },
             note: 'Falhou ao ler a flag? Fica com o comportamento atual.',
           },
         },
@@ -715,26 +758,65 @@ Contatos: #plantao-checkout`,
       {
         type: 'output',
         prompt: 'O que este código escreve?',
-        code: `const base = 0.5;     // % de erro da versão atual
+        code: {
+          javascript: `const base = 0.5;     // % de erro da versão atual
 const canario = 4.0;  // % de erro do canário
 const limite = base * 3;
 console.log(canario > limite ? 'rollback' : 'promover');`,
+          python: `base = 0.5     # % de erro da versão atual
+canario = 4.0  # % de erro do canário
+limite = base * 3
+print("rollback" if canario > limite else "promover")`,
+          java: `double base = 0.5;     // % de erro da versão atual
+double canario = 4.0;  // % de erro do canário
+double limite = base * 3;
+System.out.println(canario > limite ? "rollback" : "promover");`,
+          csharp: `double baseAtual = 0.5;  // % de erro da versão atual
+double canario = 4.0;    // % de erro do canário
+double limite = baseAtual * 3;
+Console.WriteLine(canario > limite ? "rollback" : "promover");`,
+        },
         answer: 'rollback',
         explanation: 'O limite é 0,5 × 3 = 1,5. Como o erro do canário (4,0) é maior que 1,5, a condição é verdadeira e o código escreve rollback.',
       },
       {
         type: 'bugline',
         prompt: 'Esta função decide se a nova tela de checkout deve aparecer. Em qual linha está o bug de segurança?',
-        code: `function novoCheckoutAtivo() {
+        code: {
+          javascript: `function novoCheckoutAtivo() {
   try {
     return flagStore.get('novo-checkout') === 'on';
   } catch (e) {
     return true;   // flag indisponível
   }
 }`,
-        answer: 5,
+          python: `def novo_checkout_ativo():
+    try:
+        return flag_store.get("novo-checkout") == "on"
+    except Exception:
+        return True   # flag indisponível`,
+          java: `boolean novoCheckoutAtivo() {
+    try {
+        return "on".equals(flagStore.get("novo-checkout"));
+    } catch (Exception e) {
+        return true;   // flag indisponível
+    }
+}`,
+          csharp: `bool NovoCheckoutAtivo()
+{
+    try
+    {
+        return flagStore.Get("novo-checkout") == "on";
+    }
+    catch (Exception)
+    {
+        return true;   // flag indisponível
+    }
+}`,
+        },
+        answer: { javascript: 5, python: 5, java: 5, csharp: 9 },
         explanation:
-          'Se o serviço de flags falhar, a linha 5 liga o recurso novo para todos, justamente quando o sistema está instável. O padrão seguro é `return false`: manter o comportamento atual, já conhecido e testado.',
+          'Se o serviço de flags falhar, a linha {{js=5 | py=5 | java=5 | cs=9}} liga o recurso novo para todos, justamente quando o sistema está instável. O padrão seguro é `{{js=return false | py=return False | java=return false | cs=return false}}`: manter o comportamento atual, já conhecido e testado.',
       },
       {
         type: 'mcq',

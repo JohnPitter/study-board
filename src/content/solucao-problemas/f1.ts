@@ -1,4 +1,4 @@
-import type { ArrayVisual, FlowVisual, Phase, TableVisual } from '../types';
+import type { ArrayVisual, CodeByLang, FlowVisual, Phase, TableVisual } from '../types';
 
 /* ------------------------------------------------------------------ */
 /* Visuais reaproveitados entre passos                                 */
@@ -52,6 +52,43 @@ const traceJs = `TypeError: Cannot read property 'nome' of undefined
     at listarPedidos (listar.js:22:30)
     at handler (rotas.js:8:15)
     at Layer.handle (express/layer.js:95:5)`;
+
+/* O mesmo erro no formato de cada linguagem (a pilha do Python é invertida: a chamada mais recente fica embaixo). */
+const traces: CodeByLang = {
+  javascript: traceJs,
+  python: [
+    'Traceback (most recent call last):',
+    '  File "flask/app.py", line 1511, in dispatch_request',
+    '    return self.ensure_sync(self.view_functions[rule.endpoint])()',
+    '  File "rotas.py", line 8, in handler',
+    '    return listar_pedidos()',
+    '  File "listar.py", line 22, in listar_pedidos',
+    '    return [montar_linha(p) for p in pedidos]',
+    '  File "resumo.py", line 31, in montar_linha',
+    '    dono = formatar_cliente(pedido.cliente)',
+    '  File "resumo.py", line 14, in formatar_cliente',
+    '    return cliente.nome.upper()',
+    "AttributeError: 'NoneType' object has no attribute 'nome'",
+  ].join('\n'),
+  java: [
+    'java.lang.NullPointerException: Cannot invoke "Cliente.nome()" because "cliente" is null',
+    '    at Resumo.formatarCliente(Resumo.java:14)',
+    '    at Resumo.montarLinha(Resumo.java:31)',
+    '    at java.base/java.util.stream.ReferencePipeline$3$1.accept(ReferencePipeline.java:197)',
+    '    at Listar.listarPedidos(Listar.java:22)',
+    '    at Rotas.handler(Rotas.java:8)',
+    '    at org.springframework.web.servlet.FrameworkServlet.service(FrameworkServlet.java:883)',
+  ].join('\n'),
+  csharp: [
+    'System.NullReferenceException: Object reference not set to an instance of an object.',
+    '   at Resumo.FormatarCliente(Cliente cliente) in Resumo.cs:line 14',
+    '   at Resumo.MontarLinha(Pedido pedido) in Resumo.cs:line 31',
+    '   at System.Linq.Enumerable.SelectListIterator`2.ToList()',
+    '   at Listar.ListarPedidos() in Listar.cs:line 22',
+    '   at Rotas.Handler() in Rotas.cs:line 8',
+    '   at Microsoft.AspNetCore.Routing.EndpointMiddleware.Invoke(HttpContext httpContext)',
+  ].join('\n'),
+};
 
 /* ------------------------------------------------------------------ */
 /* Fase                                                                */
@@ -187,25 +224,72 @@ export const phase: Phase = {
           title: 'Testar mudando uma coisa',
           kind: 'exemplo',
           body: [
-            'Abra a função que rateia o desconto entre os itens. A hipótese prevê que, com um item, `itens.length - 1` vale 0 e o resultado explode. Rode com 1 item e veja.',
-            'O console confirma: `Infinity` vira `-Infinity` no preço, e é isso que o gateway recusa com status 422. Se o teste tivesse dado um número normal, a hipótese cairia e você voltaria a observar os dados, sem se apegar à ideia.',
+            'Abra a função que rateia o desconto entre os itens. A hipótese prevê que, com um item, `{{js=itens.length - 1 | py=len(itens) - 1 | java=itens.size() - 1 | cs=itens.Count - 1}}` vale 0 e o resultado explode. Rode com 1 item e veja.',
+            '{{js=O console confirma: `Infinity` vira `-Infinity` no preço, e é isso que o gateway recusa com status 422. | py=O console confirma: a divisão por zero lança `ZeroDivisionError`, e é esse erro que o checkout transforma no pagamento recusado (status 422). | java=O console confirma: `Infinity` vira `-Infinity` no preço (divisão de `double` por zero não lança erro), e é isso que o gateway recusa com status 422. | cs=O console confirma: `Infinity` vira `-Infinity` no preço (divisão de `double` por zero não lança erro), e é isso que o gateway recusa com status 422.}} Se o teste tivesse dado um número normal, a hipótese cairia e você voltaria a observar os dados, sem se apegar à ideia.',
           ],
           visual: {
             type: 'code',
-            lang: 'js',
-            code: `function ratear(itens, desconto) {
+            code: {
+              javascript: `function ratear(itens, desconto) {
   const parte = desconto / (itens.length - 1);
   return itens.map(i => i.preco - parte);
 }
 
 console.log(ratear([{ preco: 50 }], 5));`,
-            highlight: [2],
-            vars: [
-              { name: 'itens.length', value: '1' },
-              { name: 'itens.length - 1', value: '0', changed: true },
-              { name: 'parte', value: 'Infinity', changed: true },
-            ],
-            output: ['[ -Infinity ]'],
+              python: `def ratear(itens, desconto):
+    parte = desconto / (len(itens) - 1)
+    return [i["preco"] - parte for i in itens]
+
+
+try:
+    print(ratear([{"preco": 50}], 5))
+except ZeroDivisionError as erro:
+    print(f"ZeroDivisionError: {erro}")`,
+              java: `static List<Double> ratear(List<Double> itens, double desconto) {
+    double parte = desconto / (itens.size() - 1);
+    List<Double> resultado = new ArrayList<>();
+    for (double preco : itens) resultado.add(preco - parte);
+    return resultado;
+}
+
+System.out.println(ratear(List.of(50.0), 5));`,
+              csharp: `List<double> Ratear(List<double> itens, double desconto)
+{
+    double parte = desconto / (itens.Count - 1);
+    return itens.Select(preco => preco - parte).ToList();
+}
+
+Console.WriteLine(string.Join(", ", Ratear(new List<double> { 50 }, 5)));`,
+            },
+            highlight: { javascript: [2], python: [2], java: [2], csharp: [3] },
+            vars: {
+              javascript: [
+                { name: 'itens.length', value: '1' },
+                { name: 'itens.length - 1', value: '0', changed: true },
+                { name: 'parte', value: 'Infinity', changed: true },
+              ],
+              python: [
+                { name: 'len(itens)', value: '1' },
+                { name: 'len(itens) - 1', value: '0', changed: true },
+                { name: 'parte', value: 'ZeroDivisionError', changed: true },
+              ],
+              java: [
+                { name: 'itens.size()', value: '1' },
+                { name: 'itens.size() - 1', value: '0', changed: true },
+                { name: 'parte', value: 'Infinity', changed: true },
+              ],
+              csharp: [
+                { name: 'itens.Count', value: '1' },
+                { name: 'itens.Count - 1', value: '0', changed: true },
+                { name: 'parte', value: 'Infinity', changed: true },
+              ],
+            },
+            output: {
+              javascript: ['[ -Infinity ]'],
+              python: ['ZeroDivisionError: division by zero'],
+              java: ['[-Infinity]'],
+              csharp: ['-Infinity'],
+            },
             note: 'Com 3 itens, a divisão é por 2 e "funciona", por isso o erro parecia aleatório.',
           },
         },
@@ -213,8 +297,8 @@ console.log(ratear([{ preco: 50 }], 5));`,
           title: 'Sua vez: qual teste?',
           kind: 'pratica',
           body: [
-            'Corrigir é o passo mais curto: dividir por `itens.length`. Mas antes de comemorar, **escreva um teste que falha sem a correção e passa com ela**. Ele impede que o bug volte daqui a seis meses.',
-            'Antes disso, escolha o teste que melhor decide a hipótese "o erro vem da divisão por `itens.length - 1`".',
+            'Corrigir é o passo mais curto: dividir por `{{js=itens.length | py=len(itens) | java=itens.size() | cs=itens.Count}}`. Mas antes de comemorar, **escreva um teste que falha sem a correção e passa com ela**. Ele impede que o bug volte daqui a seis meses.',
+            'Antes disso, escolha o teste que melhor decide a hipótese "o erro vem da divisão por `{{js=itens.length - 1 | py=len(itens) - 1 | java=itens.size() - 1 | cs=itens.Count - 1}}`".',
           ],
           visual: tentativas({ highlightRows: [2, 4], caption: 'Dados das tentativas.' }),
           check: {
@@ -222,7 +306,7 @@ console.log(ratear([{ preco: 50 }], 5));`,
             prompt: 'Qual experimento melhor **confirma ou refuta** a hipótese da divisão por zero?',
             options: [
               'Reiniciar o servidor e tentar de novo',
-              'Chamar `ratear` com 1 item e olhar o resultado; depois com 2 itens',
+              'Chamar `{{js=ratear | py=ratear | java=ratear | cs=Ratear}}` com 1 item e olhar o resultado; depois com 2 itens',
               'Trocar o gateway de pagamento por outro',
               'Aumentar o timeout da chamada ao gateway',
             ],
@@ -254,7 +338,7 @@ console.log(ratear([{ preco: 50 }], 5));`,
         'Separar tipo, mensagem e pilha de chamadas',
         'Achar o primeiro frame que é do seu código',
         'Distinguir o ponto da falha da origem do problema',
-        'Lembrar que Python lista a pilha em ordem inversa à do JavaScript',
+        '{{js=Lembrar que o Python lista a pilha em ordem inversa à do JavaScript | py=Lembrar que a pilha do Python vem em ordem inversa: a chamada mais recente fica embaixo | java=Lembrar que o Python lista a pilha em ordem inversa à do Java | cs=Lembrar que o Python lista a pilha em ordem inversa à do C#}}',
       ],
       steps: [
         {
@@ -271,7 +355,7 @@ console.log(ratear([{ preco: 50 }], 5));`,
               {
                 ts: '09:12:44',
                 level: 'ERROR',
-                msg: "TypeError: Cannot read property 'nome' of undefined",
+                msg: "{{js=TypeError: Cannot read property 'nome' of undefined | py=AttributeError: 'NoneType' object has no attribute 'nome' | java=java.lang.NullPointerException: Cannot invoke \"Cliente.nome()\" because \"cliente\" is null | cs=System.NullReferenceException: Object reference not set to an instance of an object.}}",
                 fields: { rota: '/pedidos', status: '500' },
                 highlight: true,
               },
@@ -282,33 +366,31 @@ console.log(ratear([{ preco: 50 }], 5));`,
           title: 'Anatomia de um stack trace',
           kind: 'conceito',
           body: [
-            'A primeira linha traz o **tipo** do erro (`TypeError`) e a **mensagem**. As linhas seguintes formam a **pilha de chamadas**: quem estava executando quando o erro aconteceu, quem chamou essa função, quem chamou essa outra, até a entrada.',
-            'Em JavaScript, a linha de cima é onde o erro ocorreu (a mais recente) e as de baixo são os chamadores.',
+            '{{js=A primeira linha traz o **tipo** do erro (`TypeError`) e a **mensagem**. As linhas seguintes formam a **pilha de chamadas**: quem estava executando quando o erro aconteceu, quem chamou essa função, quem chamou essa outra, até a entrada. | py=A **última** linha traz o **tipo** do erro (`AttributeError`) e a **mensagem**. As linhas acima dela formam a **pilha de chamadas** (o *traceback*): quem estava executando quando o erro aconteceu, quem chamou essa função, quem chamou essa outra, até a entrada. | java=A primeira linha traz o **tipo** do erro (`NullPointerException`) e a **mensagem**. As linhas seguintes formam a **pilha de chamadas**: quem estava executando quando o erro aconteceu, quem chamou essa função, quem chamou essa outra, até a entrada. | cs=A primeira linha traz o **tipo** do erro (`NullReferenceException`) e a **mensagem**. As linhas seguintes formam a **pilha de chamadas**: quem estava executando quando o erro aconteceu, quem chamou essa função, quem chamou essa outra, até a entrada.}}',
+            '{{js=Em JavaScript, a linha de cima é onde o erro ocorreu (a mais recente) e as de baixo são os chamadores. | py=Em Python a ordem é a inversa: a chamada mais recente fica **embaixo**, logo acima da mensagem, e as de cima são os chamadores. | java=Em Java, a linha de cima é onde o erro ocorreu (a mais recente) e as de baixo são os chamadores. | cs=Em C#, a linha de cima é onde o erro ocorreu (a mais recente) e as de baixo são os chamadores.}}',
           ],
           visual: {
             type: 'code',
-            lang: 'text',
-            code: traceJs,
-            highlight: [1],
-            note: 'Linha 1: o quê. Linhas 2 em diante: por onde passou.',
+            code: traces,
+            highlight: { javascript: [1], python: [12], java: [1], csharp: [1] },
+            note: '{{js=Linha 1: o quê. Linhas 2 em diante: por onde passou. | py=Última linha: o quê. Acima dela: por onde passou (a chamada mais recente fica por último). | java=Linha 1: o quê. Linhas 2 em diante: por onde passou. | cs=Linha 1: o quê. Linhas 2 em diante: por onde passou.}}',
           },
         },
         {
           title: 'Quais frames importam',
           kind: 'exemplo',
           body: [
-            'Nem todo frame é seu. `Array.map` é da linguagem e `express/layer.js` é de biblioteca. Quase sempre o culpado está no **primeiro frame do seu código**, de cima para baixo.',
-            'Aqui é `formatarCliente (resumo.js:14:23)`: arquivo, linha 14, coluna 23. Abra o arquivo naquele ponto antes de qualquer outra coisa.',
+            'Nem todo frame é seu. {{js=`Array.map` é da linguagem e `express/layer.js` é de biblioteca. | py=`flask/app.py` é de biblioteca. | java=`ReferencePipeline` é do JDK e `FrameworkServlet` é de biblioteca. | cs=`Enumerable` (LINQ) é do .NET e `EndpointMiddleware` é de biblioteca.}} Quase sempre o culpado está no **primeiro frame do seu código**, {{js=de cima para baixo | py=de baixo para cima (o traceback do Python termina no ponto da falha) | java=de cima para baixo | cs=de cima para baixo}}.',
+            'Aqui é {{js=`formatarCliente (resumo.js:14:23)`: arquivo, linha 14, coluna 23. | py=`formatar_cliente` em `resumo.py`, linha 14: arquivo e linha. | java=`Resumo.formatarCliente(Resumo.java:14)`: arquivo e linha 14. | cs=`Resumo.FormatarCliente(...) in Resumo.cs:line 14`: arquivo e linha 14.}} Abra o arquivo naquele ponto antes de qualquer outra coisa.',
           ],
           callout: {
             label: 'REPARE',
-            text: 'Bibliotecas raramente têm o bug. Se o frame de biblioteca está no topo, olhe o primeiro frame seu logo abaixo: provavelmente você passou um argumento errado.',
+            text: '{{js=Bibliotecas raramente têm o bug. Se o frame de biblioteca está no topo, olhe o primeiro frame seu logo abaixo: provavelmente você passou um argumento errado. | py=Bibliotecas raramente têm o bug. Se o último frame é de biblioteca, olhe o frame seu logo acima dele: provavelmente você passou um argumento errado. | java=Bibliotecas raramente têm o bug. Se o frame de biblioteca está no topo, olhe o primeiro frame seu logo abaixo: provavelmente você passou um argumento errado. | cs=Bibliotecas raramente têm o bug. Se o frame de biblioteca está no topo, olhe o primeiro frame seu logo abaixo: provavelmente você passou um argumento errado.}}',
           },
           visual: {
             type: 'code',
-            lang: 'text',
-            code: traceJs,
-            highlight: [2, 3, 5, 6],
+            code: traces,
+            highlight: { javascript: [2, 3, 5, 6], python: [4, 5, 6, 7, 8, 9, 10, 11], java: [2, 3, 5, 6], csharp: [2, 3, 5, 6] },
             note: 'Destacados: frames do código da aplicação.',
           },
         },
@@ -316,13 +398,13 @@ console.log(ratear([{ preco: 50 }], 5));`,
           title: 'A mensagem diz o quê',
           kind: 'exemplo',
           body: [
-            '"Cannot read property \'nome\' of undefined" quer dizer: você tentou ler `.nome` de algo que é `undefined`. Então a variável antes do ponto, `cliente`, não existe naquele momento.',
+            '{{js="Cannot read property \'nome\' of undefined" quer dizer: você tentou ler `.nome` de algo que é `undefined`. | py="\'NoneType\' object has no attribute \'nome\'" quer dizer: você tentou ler `.nome` de algo que é `None`. | java="Cannot invoke "Cliente.nome()" because "cliente" is null" quer dizer: você tentou chamar `nome()` em algo que é `null`. | cs="Object reference not set to an instance of an object" quer dizer: você tentou usar `.Nome` em algo que é `null`.}} Então a variável antes do ponto, `cliente`, não existe naquele momento.',
             'Perceba que o erro **não** está na leitura de `nome`: o código só acusa ali porque é onde a ausência ficou impossível de ignorar.',
           ],
           visual: {
             type: 'code',
-            lang: 'js',
-            code: `// resumo.js (trecho)
+            code: {
+              javascript: `// resumo.js (trecho)
 function formatarCliente(cliente) {
   return cliente.nome.toUpperCase();
 }
@@ -331,18 +413,61 @@ function montarLinha(pedido) {
   const dono = formatarCliente(pedido.cliente);
   return pedido.id + ' - ' + dono;
 }`,
-            highlight: [3],
-            vars: [
-              { name: 'cliente', value: 'undefined', changed: true },
-              { name: 'cliente.nome', value: 'TypeError' },
-            ],
+              python: `# resumo.py (trecho)
+def formatar_cliente(cliente):
+    return cliente.nome.upper()
+
+
+def montar_linha(pedido):
+    dono = formatar_cliente(pedido.cliente)
+    return f"{pedido.id} - {dono}"`,
+              java: `// Resumo.java (trecho)
+String formatarCliente(Cliente cliente) {
+    return cliente.nome().toUpperCase();
+}
+
+String montarLinha(Pedido pedido) {
+    String dono = formatarCliente(pedido.cliente());
+    return pedido.id() + " - " + dono;
+}`,
+              csharp: `// Resumo.cs (trecho)
+string FormatarCliente(Cliente cliente)
+{
+    return cliente.Nome.ToUpper();
+}
+
+string MontarLinha(Pedido pedido)
+{
+    var dono = FormatarCliente(pedido.Cliente);
+    return pedido.Id + " - " + dono;
+}`,
+            },
+            highlight: { javascript: [3], python: [3], java: [3], csharp: [4] },
+            vars: {
+              javascript: [
+                { name: 'cliente', value: 'undefined', changed: true },
+                { name: 'cliente.nome', value: 'TypeError' },
+              ],
+              python: [
+                { name: 'cliente', value: 'None', changed: true },
+                { name: 'cliente.nome', value: 'AttributeError' },
+              ],
+              java: [
+                { name: 'cliente', value: 'null', changed: true },
+                { name: 'cliente.nome()', value: 'NullPointerException' },
+              ],
+              csharp: [
+                { name: 'cliente', value: 'null', changed: true },
+                { name: 'cliente.Nome', value: 'NullReferenceException' },
+              ],
+            },
           },
         },
         {
           title: 'Ponto da falha ≠ origem',
           kind: 'conceito',
           body: [
-            'Por que `pedido.cliente` veio vazio? Suba na pilha: `montarLinha` recebeu o pedido de `listarPedidos`, que o recebeu da consulta ao banco. Um pedido cujo cliente foi apagado voltou sem o campo `cliente` (`undefined`).',
+            'Por que `pedido.cliente` veio vazio? Suba na pilha: `montarLinha` recebeu o pedido de `listarPedidos`, que o recebeu da consulta ao banco. Um pedido cujo cliente foi apagado voltou sem o campo `cliente` (`{{js=undefined | py=None | java=null | cs=null}}`).',
             'Corrigir em `formatarCliente` com um `if` esconderia o sintoma e deixaria a linha "sem dono" aparecer na tela. A pergunta certa é: **de onde veio o dado ruim?**',
           ],
           callout: {
@@ -371,10 +496,10 @@ function montarLinha(pedido) {
           },
         },
         {
-          title: 'Sua vez: outra linguagem',
+          title: 'Sua vez: ler outro traceback',
           kind: 'pratica',
           body: [
-            'Mesmo conceito, outra linguagem. Em Python a ordem da pilha é **invertida**: a chamada mais recente fica **embaixo**, logo acima da mensagem do erro.',
+            '{{js=Mesmo conceito, outra linguagem. Em Python a ordem da pilha é **invertida**: a chamada mais recente fica **embaixo**, logo acima da mensagem do erro. | py=Agora um traceback inteiro de outro programa. Lembre: em Python a chamada mais recente fica **embaixo**, logo acima da mensagem do erro. | java=Mesmo conceito, outra linguagem. Em Python a ordem da pilha é **invertida** em relação à do Java: a chamada mais recente fica **embaixo**, logo acima da mensagem do erro. | cs=Mesmo conceito, outra linguagem. Em Python a ordem da pilha é **invertida** em relação à do C#: a chamada mais recente fica **embaixo**, logo acima da mensagem do erro.}}',
             'Leia o traceback e decida onde abrir o código primeiro.',
           ],
           visual: {
@@ -409,9 +534,9 @@ ZeroDivisionError: division by zero`,
             type: 'table',
             columns: ['Mensagem', 'Leitura provável'],
             rows: [
-              ["Cannot read property 'x' of undefined", 'o objeto antes do ponto não existe'],
-              ['ZeroDivisionError', 'o divisor chegou como 0'],
-              ['KeyError / undefined em chave', 'a chave não veio no dado'],
+              ['{{js=Cannot read property \'x\' of undefined | py=\'NoneType\' object has no attribute \'x\' | java=NullPointerException | cs=NullReferenceException}}', 'o objeto antes do ponto não existe'],
+              ['{{js=Infinity ou NaN no resultado | py=ZeroDivisionError | java=ArithmeticException: / by zero | cs=DivideByZeroException}}', 'o divisor chegou como 0'],
+              ['{{js=undefined em chave | py=KeyError | java=chave ausente no Map (null) | cs=KeyNotFoundException}}', 'a chave não veio no dado'],
               ['Connection refused / timeout', 'o serviço de destino está fora ou lento'],
               ['Out of memory', 'algo acumula dados sem limite'],
             ],
@@ -607,8 +732,8 @@ passo4_calcular_frete()
             type: 'table',
             columns: ['Relato', 'Família provável'],
             rows: [
-              ['A lista mostra um item "undefined" no final', '?'],
-              ['"Cannot read property de null" só para alguns clientes', '?'],
+              ['{{js=A lista mostra um item "undefined" no final | py=A lista termina com o erro "list index out of range" | java=A lista termina com o erro "ArrayIndexOutOfBoundsException" | cs=A lista termina com o erro "IndexOutOfRangeException"}}', '?'],
+              ['{{js="Cannot read property de null" só para alguns clientes | py="NoneType has no attribute" só para alguns clientes | java="NullPointerException" só para alguns clientes | cs="NullReferenceException" só para alguns clientes}}', '?'],
               ['Ana vê o perfil de outra pessoa', '?'],
               ['Duas pessoas compraram a última unidade', '?'],
             ],
@@ -618,8 +743,8 @@ passo4_calcular_frete()
           title: 'Off-by-one: um a mais, um a menos',
           kind: 'conceito',
           body: [
-            'O erro "por um" aparece quando um laço ou fatia começa ou termina um índice fora do correto. Em arrays de tamanho 5, os índices vão de 0 a 4; `<=` em vez de `<` visita o índice 5, que não existe.',
-            'Sintomas: um item a mais ou a menos, última página vazia ou repetida, soma que não fecha.',
+            'O erro "por um" aparece quando um laço ou fatia começa ou termina um índice fora do correto. Em arrays de tamanho 5, os índices vão de 0 a 4; {{js=`<=` em vez de `<` visita o índice 5, que não existe. | py=`range(len(dias) + 1)` em vez de `range(len(dias))` visita o índice 5, que não existe. | java=`<=` em vez de `<` visita o índice 5, que não existe. | cs=`<=` em vez de `<` visita o índice 5, que não existe.}}',
+            'Sintomas: um item a mais ou a menos, {{js=um "undefined" no fim da lista | py=um erro de índice fora do limite no fim da lista | java=um erro de índice fora do limite no fim da lista | cs=um erro de índice fora do limite no fim da lista}}, última página vazia ou repetida, soma que não fecha.',
           ],
           callout: {
             label: 'REPARE',
@@ -627,19 +752,71 @@ passo4_calcular_frete()
           },
           visual: {
             type: 'code',
-            lang: 'js',
-            code: `const dias = ['seg', 'ter', 'qua', 'qui', 'sex'];
+            code: {
+              javascript: `const dias = ['seg', 'ter', 'qua', 'qui', 'sex'];
 
 for (let i = 0; i <= dias.length; i++) {
   console.log(dias[i]);
 }`,
-            highlight: [3],
-            vars: [
-              { name: 'dias.length', value: '5' },
-              { name: 'i', value: '5', changed: true },
-              { name: 'dias[5]', value: 'undefined', changed: true },
-            ],
-            output: ['seg', 'ter', 'qua', 'qui', 'sex', 'undefined'],
+              python: `dias = ["seg", "ter", "qua", "qui", "sex"]
+
+try:
+    for i in range(len(dias) + 1):
+        print(dias[i])
+except IndexError as erro:
+    print(f"IndexError: {erro}")`,
+              java: `String[] dias = {"seg", "ter", "qua", "qui", "sex"};
+
+try {
+    for (int i = 0; i <= dias.length; i++) {
+        System.out.println(dias[i]);
+    }
+} catch (ArrayIndexOutOfBoundsException erro) {
+    System.out.println(erro.getMessage());
+}`,
+              csharp: `string[] dias = { "seg", "ter", "qua", "qui", "sex" };
+
+try
+{
+    for (int i = 0; i <= dias.Length; i++)
+    {
+        Console.WriteLine(dias[i]);
+    }
+}
+catch (IndexOutOfRangeException erro)
+{
+    Console.WriteLine(erro.Message);
+}`,
+            },
+            highlight: { javascript: [3], python: [4, 5], java: [4, 5], csharp: [6, 7, 8, 9] },
+            vars: {
+              javascript: [
+                { name: 'dias.length', value: '5' },
+                { name: 'i', value: '5', changed: true },
+                { name: 'dias[5]', value: 'undefined', changed: true },
+              ],
+              python: [
+                { name: 'len(dias)', value: '5' },
+                { name: 'i', value: '5', changed: true },
+                { name: 'dias[5]', value: 'IndexError', changed: true },
+              ],
+              java: [
+                { name: 'dias.length', value: '5' },
+                { name: 'i', value: '5', changed: true },
+                { name: 'dias[5]', value: 'ArrayIndexOutOfBoundsException', changed: true },
+              ],
+              csharp: [
+                { name: 'dias.Length', value: '5' },
+                { name: 'i', value: '5', changed: true },
+                { name: 'dias[5]', value: 'IndexOutOfRangeException', changed: true },
+              ],
+            },
+            output: {
+              javascript: ['seg', 'ter', 'qua', 'qui', 'sex', 'undefined'],
+              python: ['seg', 'ter', 'qua', 'qui', 'sex', 'IndexError: list index out of range'],
+              java: ['seg', 'ter', 'qua', 'qui', 'sex', 'Index 5 out of bounds for length 5'],
+              csharp: ['seg', 'ter', 'qua', 'qui', 'sex', 'Index was outside the bounds of the array.'],
+            },
           },
         },
         {
@@ -651,8 +828,8 @@ for (let i = 0; i <= dias.length; i++) {
           ],
           visual: {
             type: 'code',
-            lang: 'js',
-            code: `// endereco.complemento é opcional
+            code: {
+              javascript: `// endereco.complemento é opcional
 function linhaEntrega(endereco) {
   const comp = endereco.complemento.trim();
   return endereco.rua + ' ' + comp;
@@ -660,39 +837,95 @@ function linhaEntrega(endereco) {
 
 // corrigido
 const comp = (endereco.complemento ?? '').trim();`,
-            highlight: [3],
-            vars: [{ name: 'endereco.complemento', value: 'undefined', changed: true }],
-            note: '`??` troca undefined/null por um valor padrão.',
+              python: `# endereco.complemento é opcional
+def linha_entrega(endereco):
+    comp = endereco.complemento.strip()
+    return endereco.rua + " " + comp
+
+
+# corrigido
+comp = (endereco.complemento or "").strip()`,
+              java: `// endereco.complemento() é opcional
+String linhaEntrega(Endereco endereco) {
+    String comp = endereco.complemento().trim();
+    return endereco.rua() + " " + comp;
+}
+
+// corrigido
+String comp = Objects.requireNonNullElse(endereco.complemento(), "").trim();`,
+              csharp: `// endereco.Complemento é opcional
+string LinhaEntrega(Endereco endereco)
+{
+    var comp = endereco.Complemento.Trim();
+    return endereco.Rua + " " + comp;
+}
+
+// corrigido
+var comp = (endereco.Complemento ?? "").Trim();`,
+            },
+            highlight: { javascript: [3], python: [3], java: [3], csharp: [4] },
+            vars: {
+              javascript: [{ name: 'endereco.complemento', value: 'undefined', changed: true }],
+              python: [{ name: 'endereco.complemento', value: 'None', changed: true }],
+              java: [{ name: 'endereco.complemento()', value: 'null', changed: true }],
+              csharp: [{ name: 'endereco.Complemento', value: 'null', changed: true }],
+            },
+            note: '{{js=`??` troca undefined/null por um valor padrão. | py=`or` troca `None` (ou vazio) por um valor padrão. | java=`Objects.requireNonNullElse` troca `null` por um valor padrão. | cs=`??` troca `null` por um valor padrão.}}',
           },
         },
         {
           title: 'Estado compartilhado',
           kind: 'conceito',
           body: [
-            'Uma variável de módulo ou global vive **entre** requisições. Se ela guarda algo de um usuário, a próxima requisição pode sobrescrever ou ler aquele dado. O `await` abre uma janela em que outra requisição roda.',
+            'Uma variável de módulo ou global vive **entre** requisições. Se ela guarda algo de um usuário, a próxima requisição pode sobrescrever ou ler aquele dado. {{js=O `await` abre | py=O `await` abre | java=Uma chamada que espera (banco, rede) abre | cs=O `await` abre}} uma janela em que outra requisição roda.',
             'Sintoma clássico: "só acontece com muita gente ao mesmo tempo" e "não acontece quando eu testo sozinho". Dados de usuário devem viver **dentro** da função ou da requisição.',
           ],
           callout: {
             label: 'IDEIA-CHAVE',
-            text: 'Variável fora da função + `await` no meio = outra requisição pode entrar entre a escrita e a leitura.',
+            text: 'Variável fora da função + {{js=`await` | py=`await` | java=uma chamada que espera | cs=`await`}} no meio = outra requisição pode entrar entre a escrita e a leitura.',
           },
           visual: {
             type: 'code',
-            lang: 'js',
-            code: `let usuarioAtual = null; // compartilhada!
+            code: {
+              javascript: `let usuarioAtual = null; // compartilhada!
 
 app.get('/perfil', async (req, res) => {
   usuarioAtual = await carregar(req.userId);
   await registrarAcesso();
   res.json(usuarioAtual);
 });`,
-            highlight: [1, 4, 6],
+              python: `usuario_atual = None  # compartilhada!
+
+@app.get("/perfil")
+async def perfil():
+    global usuario_atual
+    usuario_atual = await carregar(request.args["user_id"])
+    await registrar_acesso()
+    return jsonify(usuario_atual)`,
+              java: `Usuario usuarioAtual;   // compartilhada! (campo de um controller singleton)
+
+@GetMapping("/perfil")
+Usuario perfil(@RequestParam long userId) {
+    usuarioAtual = carregar(userId);
+    registrarAcesso();
+    return usuarioAtual;
+}`,
+              csharp: `Usuario? usuarioAtual;   // compartilhada! (campo de um singleton)
+
+app.MapGet("/perfil", async (long userId) =>
+{
+    usuarioAtual = await CarregarAsync(userId);
+    await RegistrarAcessoAsync();
+    return usuarioAtual;
+});`,
+            },
+            highlight: { javascript: [1, 4, 6], python: [1, 6, 8], java: [1, 5, 7], csharp: [1, 5, 7] },
             vars: [
               { name: 'Ana carregou', value: 'usuarioAtual = Ana' },
               { name: 'Bruno carregou', value: 'usuarioAtual = Bruno', changed: true },
               { name: 'Ana responde', value: 'recebe Bruno', changed: true },
             ],
-            note: 'Correção: `const usuario = await carregar(...)` dentro da função.',
+            note: '{{js=Correção: `const usuario = await carregar(...)` dentro da função. | py=Correção: `usuario = await carregar(...)` dentro da função, sem `global`. | java=Correção: `Usuario usuario = carregar(userId)` como variável local do método. | cs=Correção: `var usuario = await CarregarAsync(userId)` dentro da função.}}',
           },
         },
         {
@@ -737,8 +970,8 @@ app.get('/perfil', async (req, res) => {
             type: 'table',
             columns: ['Relato', 'Família provável'],
             rows: [
-              ['A lista mostra um item "undefined" no final', 'off-by-one'],
-              ['"Cannot read property de null" só para alguns clientes', 'nulo'],
+              ['{{js=A lista mostra um item "undefined" no final | py=A lista termina com o erro "list index out of range" | java=A lista termina com o erro "ArrayIndexOutOfBoundsException" | cs=A lista termina com o erro "IndexOutOfRangeException"}}', 'off-by-one'],
+              ['{{js="Cannot read property de null" só para alguns clientes | py="NoneType has no attribute" só para alguns clientes | java="NullPointerException" só para alguns clientes | cs="NullReferenceException" só para alguns clientes}}', 'nulo'],
               ['Ana vê o perfil de outra pessoa', 'estado compartilhado'],
               ['Duas pessoas compraram a última unidade', 'condição de corrida'],
             ],
@@ -811,16 +1044,47 @@ app.get('/perfil', async (req, res) => {
       },
       {
         type: 'mcq',
-        prompt: 'No stack trace abaixo (JavaScript), qual frame você deve abrir **primeiro**?',
-        code: `TypeError: Cannot read property 'nome' of undefined
+        prompt: 'No stack trace abaixo, qual frame você deve abrir **primeiro**?',
+        code: {
+          javascript: `TypeError: Cannot read property 'nome' of undefined
     at formatar (relatorio.js:9:20)
     at Array.map (<anonymous>)
     at gerar (relatorio.js:25:14)
     at Layer.handle (express/layer.js:95:5)`,
-        options: ['Layer.handle (express/layer.js:95:5)', 'Array.map (<anonymous>)', 'gerar (relatorio.js:25:14)', 'formatar (relatorio.js:9:20)'],
+          python: [
+            'Traceback (most recent call last):',
+            '  File "flask/app.py", line 1511, in dispatch_request',
+            '    return self.ensure_sync(self.view_functions[rule.endpoint])()',
+            '  File "relatorio.py", line 25, in gerar',
+            '    linhas.append(formatar(p))',
+            '  File "relatorio.py", line 9, in formatar',
+            '    return p.cliente.nome.upper()',
+            "AttributeError: 'NoneType' object has no attribute 'nome'",
+          ].join('\n'),
+          java: [
+            'java.lang.NullPointerException: Cannot invoke "Cliente.nome()" because "p.cliente()" is null',
+            '    at Relatorio.formatar(Relatorio.java:9)',
+            '    at java.base/java.util.stream.ReferencePipeline$3$1.accept(ReferencePipeline.java:197)',
+            '    at Relatorio.gerar(Relatorio.java:25)',
+            '    at org.springframework.web.servlet.FrameworkServlet.service(FrameworkServlet.java:883)',
+          ].join('\n'),
+          csharp: [
+            'System.NullReferenceException: Object reference not set to an instance of an object.',
+            '   at Relatorio.Formatar(Pedido p) in Relatorio.cs:line 9',
+            '   at System.Linq.Enumerable.SelectListIterator`2.ToList()',
+            '   at Relatorio.Gerar() in Relatorio.cs:line 25',
+            '   at Microsoft.AspNetCore.Routing.EndpointMiddleware.Invoke(HttpContext httpContext)',
+          ].join('\n'),
+        },
+        options: [
+          '{{js=Layer.handle (express/layer.js:95:5) | py=dispatch_request (flask/app.py, linha 1511) | java=FrameworkServlet.service (FrameworkServlet.java:883) | cs=EndpointMiddleware.Invoke (HttpContext)}}',
+          '{{js=Array.map (<anonymous>) | py=handler (rotas.py, linha 8) | java=ReferencePipeline$3$1.accept (ReferencePipeline.java:197) | cs=Enumerable.SelectListIterator.ToList()}}',
+          '{{js=gerar (relatorio.js:25:14) | py=gerar (relatorio.py, linha 25) | java=Relatorio.gerar (Relatorio.java:25) | cs=Relatorio.Gerar (Relatorio.cs:line 25)}}',
+          '{{js=formatar (relatorio.js:9:20) | py=formatar (relatorio.py, linha 9) | java=Relatorio.formatar (Relatorio.java:9) | cs=Relatorio.Formatar (Relatorio.cs:line 9)}}',
+        ],
         answer: 3,
         explanation:
-          'A pilha em JavaScript lista a chamada mais recente no topo. O primeiro frame do **seu** código é `formatar`, linha 9: é onde o dado ausente foi usado. Depois você sobe para `gerar` para ver de onde ele veio.',
+          '{{js=A pilha em JavaScript lista a chamada mais recente no topo. O primeiro frame do **seu** código é `formatar`, linha 9: é onde o dado ausente foi usado. Depois você sobe para `gerar` para ver de onde ele veio. | py=A pilha do Python lista a chamada mais recente **embaixo**. O primeiro frame do **seu** código, de baixo para cima, é `formatar`, linha 9: é onde o dado ausente foi usado. Depois você sobe para `gerar` para ver de onde ele veio. | java=A pilha em Java lista a chamada mais recente no topo. O primeiro frame do **seu** código é `Relatorio.formatar`, linha 9: é onde o dado ausente foi usado. Depois você desce para `Relatorio.gerar` para ver de onde ele veio. | cs=A pilha em C# lista a chamada mais recente no topo. O primeiro frame do **seu** código é `Relatorio.Formatar`, linha 9: é onde o dado ausente foi usado. Depois você desce para `Relatorio.Gerar` para ver de onde ele veio.}}',
       },
       {
         type: 'order',
@@ -837,14 +1101,43 @@ app.get('/perfil', async (req, res) => {
       },
       {
         type: 'output',
-        prompt: 'O que o programa escreve? (JavaScript)',
-        code: `const a = [10, 20, 30, 40];
+        prompt: 'O que o programa escreve?',
+        code: {
+          javascript: `const a = [10, 20, 30, 40];
 let soma = 0;
 for (let i = 1; i <= a.length; i++) soma += a[i];
 console.log(soma);`,
-        answer: 'NaN',
+          python: `a = [10, 20, 30, 40]
+soma = 0
+try:
+    for i in range(1, len(a) + 1):
+        soma += a[i]
+    print(soma)
+except IndexError as erro:
+    print(type(erro).__name__)`,
+          java: `int[] a = {10, 20, 30, 40};
+int soma = 0;
+try {
+    for (int i = 1; i <= a.length; i++) soma += a[i];
+    System.out.println(soma);
+} catch (ArrayIndexOutOfBoundsException erro) {
+    System.out.println(erro.getClass().getSimpleName());
+}`,
+          csharp: `int[] a = { 10, 20, 30, 40 };
+int soma = 0;
+try
+{
+    for (int i = 1; i <= a.Length; i++) soma += a[i];
+    Console.WriteLine(soma);
+}
+catch (IndexOutOfRangeException erro)
+{
+    Console.WriteLine(erro.GetType().Name);
+}`,
+        },
+        answer: { javascript: 'NaN', python: 'IndexError', java: 'ArrayIndexOutOfBoundsException', csharp: 'IndexOutOfRangeException' },
         explanation:
-          'O laço começa em 1 (pula o 10) e vai até `i = 4` por causa do `<=`. `a[4]` é `undefined`, e somar `undefined` a um número resulta em `NaN`. É um off-by-one nas duas pontas.',
+          'O laço começa em 1 (pula o 10) e vai até `i = 4` por causa do `<=`. {{js=`a[4]` é `undefined`, e somar `undefined` a um número resulta em `NaN`. | py=`a[4]` não existe (a lista tem índices de 0 a 3): o Python lança `IndexError` e o `print(soma)` nem chega a rodar. | java=`a[4]` não existe (o array tem índices de 0 a 3): o Java lança `ArrayIndexOutOfBoundsException` e o `println(soma)` nem chega a rodar. | cs=`a[4]` não existe (o array tem índices de 0 a 3): o C# lança `IndexOutOfRangeException` e o `WriteLine(soma)` nem chega a rodar.}} É um off-by-one nas duas pontas.',
       },
       {
         type: 'numeric',
@@ -854,12 +1147,26 @@ console.log(soma);`,
       },
       {
         type: 'bugline',
-        prompt: '`ultimos(lista, n)` deveria devolver os **n últimos** itens. `ultimos([1,2,3,4,5], 2)` devolve `[3,4,5]`. Em qual linha está o bug?',
-        code: `function ultimos(lista, n) {
+        prompt: '`{{js=ultimos(lista, n) | py=ultimos(lista, n) | java=ultimos(lista, n) | cs=Ultimos(lista, n)}}` deveria devolver os **n últimos** itens. `{{js=ultimos([1,2,3,4,5], 2) | py=ultimos([1, 2, 3, 4, 5], 2) | java=ultimos(List.of(1, 2, 3, 4, 5), 2) | cs=Ultimos(new List<int> { 1, 2, 3, 4, 5 }, 2)}}` devolve `[3, 4, 5]`. Em qual linha está o bug?',
+        code: {
+          javascript: `function ultimos(lista, n) {
   const inicio = lista.length - n - 1;
   return lista.slice(inicio);
 }`,
-        answer: 2,
+          python: `def ultimos(lista, n):
+    inicio = len(lista) - n - 1
+    return lista[inicio:]`,
+          java: `List<Integer> ultimos(List<Integer> lista, int n) {
+    int inicio = lista.size() - n - 1;
+    return lista.subList(inicio, lista.size());
+}`,
+          csharp: `List<int> Ultimos(List<int> lista, int n)
+{
+    int inicio = lista.Count - n - 1;
+    return lista.GetRange(inicio, lista.Count - inicio);
+}`,
+        },
+        answer: { javascript: 2, python: 2, java: 2, csharp: 3 },
         explanation:
           'Para pegar 2 itens de uma lista de 5, o início deve ser 5 − 2 = 3. O `- 1` extra desloca o início para 2 e traz um item a mais: off-by-one.',
       },
