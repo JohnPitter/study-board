@@ -1,4 +1,5 @@
 import type { AiMission, MissionParams, MissionTestCase } from '../types';
+import { m } from './langkit';
 
 /*
  * MISSÃO COM IA — Pensamento de Programação: "Racha da conta".
@@ -9,6 +10,9 @@ import type { AiMission, MissionParams, MissionTestCase } from '../types';
 const NOMES = ['Ana', 'Bia', 'Caio', 'Duda', 'Enzo', 'Gabi', 'Hugo', 'Iara', 'João', 'Lia', 'Malu', 'Nina', 'Otto', 'Pedro', 'Rafa', 'Sofia', 'Téo', 'Vini'];
 
 const num = (p: MissionParams, k: string) => p[k] as number;
+
+/** `totalCentavos` na linguagem escolhida (nos textos da correção da IA). */
+const TC = m('totalCentavos', 'total_centavos', 'totalCentavos', 'totalCentavos');
 
 /** Taxa de serviço em centavos (aritmética inteira, independente da referência em JS). */
 function taxaDe(p: MissionParams, total: number): number {
@@ -153,7 +157,7 @@ export const mission: AiMission = {
             'Mesa com mais de 10 pessoas',
           ],
           answers: [0, 1, 2, 3],
-          explanation: 'Aniversariante sozinho, aniversariante ausente, lista vazia e consumo igual ao mínimo mudam o resultado e estão escritos nas regras (sozinho paga tudo; ausente é ignorado; vazia devolve `{}`; “a partir de” inclui o próprio mínimo). Acento e mesa grande não pedem regra nova: o mesmo código resolve.',
+          explanation: 'Aniversariante sozinho, aniversariante ausente, lista vazia e consumo igual ao mínimo mudam o resultado e estão escritos nas regras (sozinho paga tudo; ausente é ignorado; vazia devolve ' + m('`{}`', '`{}`', 'um mapa vazio', 'um dicionário vazio') + '; “a partir de” inclui o próprio mínimo). Acento e mesa grande não pedem regra nova: o mesmo código resolve.',
         },
         {
           type: 'order',
@@ -179,7 +183,7 @@ export const mission: AiMission = {
       { label: 'Cita o nome da função ({{js=racharConta | py=rachar_conta | java=racharConta | cs=RacharConta}})', anyOf: ['{{js=racharConta | py=rachar_conta | java=racharConta | cs=RacharConta}}'] },
       { label: 'Cita a taxa de serviço ({taxa}%)', anyOf: ['{taxa}%', '{taxa} por cento'] },
       { label: 'Cita o mínimo para cobrar a taxa ({minTaxaReais})', anyOf: ['{minTaxa}', 'R$ {minTaxaReaisInt}', '{minTaxaReaisInt} reais'] },
-      { label: 'Diz como arredondar a taxa ({arredChave})', anyOf: ['{arredChave}', 'Math.{arredFn}'] },
+      { label: 'Diz como arredondar a taxa ({arredChave})', anyOf: ['{arredChave}', 'Math.{arredFn}', '{arredFn}'] },
       { label: 'Diz quem leva o centavo que sobra ({sobraTexto})', anyOf: ['{sobraModo}', '{sobraTexto}'] },
       { label: 'Cobra o caso do aniversariante sozinho', anyOf: ['sozinho', 'única pessoa', 'unico na mesa', 'só o aniversariante', 'somente o aniversariante', 'apenas o aniversariante'] },
       { label: 'Pede testes ou casos de borda', anyOf: ['teste', 'caso de borda', 'casos de borda', 'casos limite'] },
@@ -514,29 +518,71 @@ public static class Program
   aiAnswer: {
     intro: 'Claro! Aqui está a função completa. Ela é eficiente e já trata todos os casos de borda:',
     lang: 'js',
-    lines: [
-      'function racharConta(pessoas, totalCentavos, aniversariante) {',
-      '  // Complexidade O(n²): o filter percorre a lista para cada pessoa.',
-      '  const taxa = totalCentavos * {taxa} / 100;',
-      '  const comTaxa = totalCentavos > {minTaxa} ? totalCentavos + taxa : totalCentavos;',
-      '  const pagantes = pessoas.filter((p) => p !== aniversariante);',
-      '  const parte = Math.round(comTaxa / pagantes.length);',
-      '  const conta = {};',
-      '  for (const p of pessoas) {',
-      '    conta[p] = p === aniversariante ? 0 : parte;',
-      '  }',
-      '  return conta;',
-      '}',
-    ],
+    lines: {
+      javascript: [
+        'function racharConta(pessoas, totalCentavos, aniversariante) {',
+        '  // Complexidade O(n²): o filter percorre a lista para cada pessoa.',
+        '  const taxa = totalCentavos * {taxa} / 100;',
+        '  const comTaxa = totalCentavos > {minTaxa} ? totalCentavos + taxa : totalCentavos;',
+        '  const pagantes = pessoas.filter((p) => p !== aniversariante);',
+        '  const parte = Math.round(comTaxa / pagantes.length);',
+        '  const conta = {};',
+        '  for (const p of pessoas) {',
+        '    conta[p] = p === aniversariante ? 0 : parte;',
+        '  }',
+        '  return conta;',
+        '}',
+      ],
+      python: [
+        'def rachar_conta(pessoas, total_centavos, aniversariante):',
+        '    # Complexidade O(n²): a compreensão percorre a lista para cada pessoa.',
+        '    taxa = total_centavos * {taxa} / 100',
+        '    com_taxa = total_centavos + taxa if total_centavos > {minTaxa} else total_centavos',
+        '    pagantes = [p for p in pessoas if p != aniversariante]',
+        '    parte = round(com_taxa / len(pagantes))',
+        '    conta = {}',
+        '    for p in pessoas:',
+        '        conta[p] = 0 if p == aniversariante else parte',
+        '    return conta',
+      ],
+      java: [
+        'static Map<String, Integer> racharConta(List<String> pessoas, int totalCentavos, String aniversariante) {',
+        '    // Complexidade O(n²): o stream percorre a lista para cada pessoa.',
+        '    double taxa = totalCentavos * {taxa} / 100.0;',
+        '    double comTaxa = totalCentavos > {minTaxa} ? totalCentavos + taxa : totalCentavos;',
+        '    List<String> pagantes = pessoas.stream().filter(p -> !p.equals(aniversariante)).toList();',
+        '    int parte = (int) Math.round(comTaxa / pagantes.size());',
+        '    Map<String, Integer> conta = new LinkedHashMap<>();',
+        '    for (String p : pessoas) {',
+        '        conta.put(p, p.equals(aniversariante) ? 0 : parte);',
+        '    }',
+        '    return conta;',
+        '}',
+      ],
+      csharp: [
+        'static Dictionary<string, int> RacharConta(List<string> pessoas, int totalCentavos, string? aniversariante) {',
+        '    // Complexidade O(n²): o Where percorre a lista para cada pessoa.',
+        '    double taxa = totalCentavos * {taxa} / 100.0;',
+        '    double comTaxa = totalCentavos > {minTaxa} ? totalCentavos + taxa : totalCentavos;',
+        '    var pagantes = pessoas.Where(p => p != aniversariante).ToList();',
+        '    int parte = (int)Math.Round(comTaxa / pagantes.Count);',
+        '    var conta = new Dictionary<string, int>();',
+        '    foreach (var p in pessoas) {',
+        '        conta[p] = p == aniversariante ? 0 : parte;',
+        '    }',
+        '    return conta;',
+        '}',
+      ],
+    },
     errors: [
       {
         line: 2,
         kind: 'complexidade',
-        why: '`filter` percorre a lista uma vez e o `for` mais uma: são passadas **em sequência**, não uma dentro da outra. A função é O(n), não O(n²). Afirmação confiante e errada é o tipo de coisa que passa batido.',
+        why: m('`filter`', 'a compreensão de lista', 'o `stream().filter`', 'o `Where`') + ' percorre a lista uma vez e o ' + m('`for`', '`for`', '`for`', '`foreach`') + ' mais uma: são passadas **em sequência**, não uma dentro da outra. A função é O(n), não O(n²). Afirmação confiante e errada é o tipo de coisa que passa batido.',
         fix: () => ({
           type: 'mcq',
           prompt: 'Linha 2: qual é a complexidade real da função da IA?',
-          options: ['O(n): duas passadas seguidas pela lista', 'O(n²): o filter roda dentro do for', 'O(log n): a lista é dividida ao meio', 'O(1): só faz contas'],
+          options: ['O(n): duas passadas seguidas pela lista', 'O(n²): ' + m('o filter', 'a compreensão', 'o stream', 'o Where') + ' roda dentro do laço', 'O(log n): a lista é dividida ao meio', 'O(1): só faz contas'],
           answer: 0,
           explanation: 'Duas passadas seguidas somam 2n passos, que ainda é O(n). Seria O(n²) só se uma passada estivesse DENTRO da outra.',
         }),
@@ -544,18 +590,18 @@ public static class Program
       {
         line: 3,
         kind: 'logica',
-        why: 'A taxa pode dar fração de centavo (ex.: {taxa}% de 1.237 centavos = {taxa} × 12,37). A regra manda arredondar {arredTexto}: falta `Math.{arredFn}(...)`. Sem isso, a conta sai com centavos quebrados.',
+        why: 'A taxa pode dar fração de centavo (ex.: {taxa}% de 1.237 centavos = {taxa} × 12,37). A regra manda arredondar {arredTexto}: ' + m('falta `Math.{arredFn}(...)`', 'falta arredondar: some {arredSoma} antes da divisão inteira por 100 (`(... + {arredSoma}) // 100`)', 'falta arredondar: some {arredSoma} antes da divisão inteira por 100 (`(... + {arredSoma}) / 100`, com `int`)') + '. Sem isso, a conta sai com centavos quebrados.',
         fix: (p) => ({
           type: 'mcq',
           prompt: 'Linha 3: como deve ficar o cálculo da taxa na sua missão?',
           options: [
-            `Math.round(totalCentavos * ${num(p, 'taxa')} / 100)`,
-            `Math.ceil(totalCentavos * ${num(p, 'taxa')} / 100)`,
-            `Math.floor(totalCentavos * ${num(p, 'taxa')} / 100)`,
-            `(totalCentavos * ${num(p, 'taxa')} / 100).toFixed(2)`,
+            m(`Math.round(totalCentavos * ${num(p, 'taxa')} / 100)`, `(total_centavos * ${num(p, 'taxa')} + 50) // 100`, `(totalCentavos * ${num(p, 'taxa')} + 50) / 100`),
+            m(`Math.ceil(totalCentavos * ${num(p, 'taxa')} / 100)`, `(total_centavos * ${num(p, 'taxa')} + 99) // 100`, `(totalCentavos * ${num(p, 'taxa')} + 99) / 100`),
+            m(`Math.floor(totalCentavos * ${num(p, 'taxa')} / 100)`, `total_centavos * ${num(p, 'taxa')} // 100`, `totalCentavos * ${num(p, 'taxa')} / 100`),
+            m(`(totalCentavos * ${num(p, 'taxa')} / 100).toFixed(2)`, `round(total_centavos * ${num(p, 'taxa')} / 100, 2)`, `String.format("%.2f", totalCentavos * ${num(p, 'taxa')} / 100.0)`, `(totalCentavos * ${num(p, 'taxa')} / 100.0).ToString("F2")`),
           ],
           answer: p.arredModo === 'proximo' ? 0 : 1,
-          explanation: `Sua semente manda arredondar ${p.arredTexto}: é \`Math.${p.arredFn}\`. \`toFixed\` devolve texto e mantém frações de centavo.`,
+          explanation: `Sua semente manda arredondar ${p.arredTexto}: ` + m(`é \`Math.${p.arredFn}\`. \`toFixed\` devolve texto e mantém frações de centavo.`, `some ${p.arredSoma} antes da divisão inteira (\`//\`). O \`round(x, 2)\` mantém frações de centavo.`, `some ${p.arredSoma} antes da divisão inteira (\`/\` com \`int\`). O formato com 2 casas devolve texto e mantém frações de centavo.`),
         }),
       },
       {
@@ -565,7 +611,7 @@ public static class Program
         fix: (p) => ({
           type: 'mcq',
           prompt: `Linha 4: qual comparação implementa “a partir de ${p.minTaxaReais}”?`,
-          options: [`totalCentavos >= ${num(p, 'minTaxa')}`, `totalCentavos > ${num(p, 'minTaxa')}`, `totalCentavos <= ${num(p, 'minTaxa')}`, `totalCentavos !== ${num(p, 'minTaxa')}`],
+          options: [`${TC} >= ${num(p, 'minTaxa')}`, `${TC} > ${num(p, 'minTaxa')}`, `${TC} <= ${num(p, 'minTaxa')}`, `${TC} ${m('!==', '!=', '!=', '!=')} ${num(p, 'minTaxa')}`],
           answer: 0,
           explanation: '“A partir de X” inclui o próprio X: `>=`. Com `>`, o consumo exatamente no mínimo fica sem taxa.',
         }),
@@ -573,32 +619,32 @@ public static class Program
       {
         line: 5,
         kind: 'borda',
-        why: 'Se o aniversariante estiver sozinho, `pagantes` fica vazio e a linha 6 divide por zero (`Infinity`). A regra manda ele pagar a conta inteira nesse caso.',
+        why: 'Se o aniversariante estiver sozinho, `pagantes` fica vazio e a linha 6 ' + m('divide por zero (`Infinity`)', 'divide por zero (`ZeroDivisionError`)', 'divide por zero: com `double` não há erro, mas o resultado vira `Infinity`, sem sentido', 'divide por zero: com `double` não há erro, mas o resultado vira `Infinity`, sem sentido') + '. A regra manda ele pagar a conta inteira nesse caso.',
         fix: () => ({
           type: 'mcq',
           prompt: 'Linha 5: o que falta para o caso em que só o aniversariante veio?',
           options: [
             'Se ninguém sobrar em `pagantes`, ele vira o único pagante e paga tudo',
             'Lançar um erro: mesa sem pagantes é inválida',
-            'Devolver `{}` quando só houver o aniversariante',
-            'Dividir por `pessoas.length` em vez de `pagantes.length`',
+            'Devolver ' + m('`{}`', '`{}`', 'um mapa vazio', 'um dicionário vazio') + ' quando só houver o aniversariante',
+            'Dividir por `' + m('pessoas.length', 'len(pessoas)', 'pessoas.size()', 'pessoas.Count') + '` em vez de `' + m('pagantes.length', 'len(pagantes)', 'pagantes.size()', 'pagantes.Count') + '`',
           ],
           answer: 0,
-          explanation: 'A regra 2 é explícita: sozinho, ele paga tudo. Erro ou `{}` contrariam o enunciado; dividir por `pessoas.length` cobraria errado das outras mesas.',
+          explanation: 'A regra 2 é explícita: sozinho, ele paga tudo. Erro ou mapa vazio contrariam o enunciado; dividir por todas as pessoas cobraria errado das outras mesas.',
         }),
       },
       {
         line: 6,
         kind: 'logica',
-        why: 'Arredondar a parte de cada um faz a soma não bater com o total (sobra ou falta centavo). O certo é `Math.floor` para a parte e distribuir a sobra de 1 em 1 para {sobraTexto} pagantes da lista.',
+        why: 'Arredondar a parte de cada um faz a soma não bater com o total (sobra ou falta centavo). O certo é ' + m('`Math.floor`', 'a divisão inteira (`//`)', 'a divisão inteira (`/` entre `int`)') + ' para a parte e distribuir a sobra de 1 em 1 para {sobraTexto} pagantes da lista.',
         fix: (p) => ({
           type: 'mcq',
           prompt: 'Linha 6: como dividir sem perder nem criar centavos?',
           options: [
-            `Math.floor para a parte e +1 centavo para ${p.sobraTexto} pagantes até a soma bater`,
-            'Math.ceil para todos: melhor sobrar do que faltar',
-            'Converter para reais com toFixed(2) antes de dividir',
-            'Manter Math.round: a diferença é desprezível',
+            m('Math.floor', 'Divisão inteira (//)', 'Divisão inteira (/ entre int)') + ` para a parte e +1 centavo para ${p.sobraTexto} pagantes até a soma bater`,
+            m('Math.ceil', 'Arredondar para cima', 'Math.ceil', 'Math.Ceiling') + ' para todos: melhor sobrar do que faltar',
+            'Converter para reais com ' + m('toFixed(2)', 'round(x, 2)', 'String.format', 'ToString("F2")') + ' antes de dividir',
+            'Manter ' + m('Math.round', 'round', 'Math.round', 'Math.Round') + ': a diferença é desprezível',
           ],
           answer: 0,
           explanation: 'Divisão inteira + distribuição da sobra é o padrão para dinheiro: a soma fecha exatamente e a regra de quem paga a mais fica explícita.',
@@ -620,10 +666,10 @@ public static class Program
             'A comparação de cada nome com `aniversariante` (agora é uma lista)',
             'O cálculo da taxa de serviço',
             'A distribuição do centavo que sobra',
-            'Nada: em JavaScript, comparar texto com lista funciona igual',
+            'Nada: em ' + m('JavaScript', 'Python', 'Java', 'C#') + ', comparar texto com lista funciona igual',
           ],
           answer: 0,
-          explanation: '`nome !== lista` é sempre verdadeiro: ninguém seria isento. A comparação precisa virar `lista.includes(nome)`.',
+          explanation: m('`nome !== lista` é sempre verdadeiro: ninguém seria isento. A comparação precisa virar `lista.includes(nome)`.', '`nome != lista` é sempre verdadeiro: ninguém seria isento. A comparação precisa virar `nome in lista`.', '`!nome.equals(lista)` é sempre verdadeiro: ninguém seria isento. A comparação precisa virar `lista.contains(nome)`.', '`nome != lista` é sempre verdadeiro: ninguém seria isento. A comparação precisa virar `lista.Contains(nome)`.'),
         },
         {
           type: 'multi',
@@ -676,7 +722,7 @@ public static class Program
             options: [
               'A soma das partes ser igual ao total com taxa',
               'O aniversariante pagar 0',
-              'A lista vazia devolver `{}`',
+              'A lista vazia devolver ' + m('`{}`', '`{}`', 'um mapa vazio', 'um dicionário vazio'),
               'A taxa ser cobrada a partir do mínimo',
             ],
             answer: 0,
@@ -759,7 +805,7 @@ public static class Program
     ],
     modelAnswer: [
       'Tudo é calculado em centavos inteiros, para não ter erro de ponto flutuante. Primeiro vejo se o consumo atinge o mínimo e somo a taxa já arredondada; depois tiro o aniversariante dos pagantes (se ele estiver sozinho, ele paga tudo). Divido o total pelos pagantes com divisão inteira e dou 1 centavo a mais para quem a regra manda, na ordem da lista; por fim monto o objeto com todos, aniversariante com 0.',
-      'Conferi que a soma das partes sempre dá o total com taxa e testei o consumo exatamente no mínimo e a mesa vazia. A IA tinha usado `>` no mínimo e `Math.round` na divisão — percebi porque a soma não fechava no teste com sobra.',
+      'Conferi que a soma das partes sempre dá o total com taxa e testei o consumo exatamente no mínimo e a mesa vazia. A IA tinha usado `>` no mínimo e `' + m('Math.round', 'round', 'Math.round', 'Math.Round') + '` na divisão — percebi porque a soma não fechava no teste com sobra.',
     ],
     explanation: 'Explicar com as próprias palavras é a prova de que o código é seu, mesmo que a IA tenha escrito boa parte dele.',
   },
