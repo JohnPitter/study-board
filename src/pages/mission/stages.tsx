@@ -250,7 +250,8 @@ export function PromptStage({ m, p, draft, update, context }: { m: AiMission; p:
 /* ------------------------------------------------------------------ */
 
 export function CodeStage({ m, r, p, seed, draft, update, suite }: {
-  m: AiMission; r: MissionCodeResult; p: MissionParams; seed: string; draft: Draft; update: Update; suite: HiddenSuite;
+  /** Só o `id` é usado (nome do arquivo de entrada no modo local): serve para missões e etapas do Projeto final. */
+  m: { id: string }; r: MissionCodeResult; p: MissionParams; seed: string; draft: Draft; update: Update; suite: HiddenSuite;
 }) {
   const want = useLang();
   // Linguagem do código da missão: a escolhida, ou JavaScript se a missão ainda não foi traduzida.
@@ -501,7 +502,7 @@ function download(name: string, text: string) {
 
 /** Modo local: baixa a entrada da semente, roda no computador e cola a saída. */
 function LocalRun({ m, r, p, seed, lang, draft, update, suite }: {
-  m: AiMission; r: MissionCodeResult & { local: MissionLocalSpec }; p: MissionParams; seed: string; lang: CodeLang; draft: Draft; update: Update; suite: HiddenSuite;
+  m: { id: string }; r: MissionCodeResult & { local: MissionLocalSpec }; p: MissionParams; seed: string; lang: CodeLang; draft: Draft; update: Update; suite: HiddenSuite;
 }) {
   const [out, setOut] = useState('');
   const delivered = !!draft.result;

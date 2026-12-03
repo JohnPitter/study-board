@@ -4,7 +4,7 @@
  * Web Worker do navegador e no `vm` do validador) e notas das etapas.
  */
 import type {
-  AiMission, MissionCodeResult, MissionParams, MissionRng, MissionStageId, MissionTemplate, MissionTwist,
+  AiMission, MissionCodeResult, MissionParams, MissionRng, MissionStageId, MissionTemplate, MissionTwist, PromptCheck,
 } from '../content/types';
 import type { CodeLang } from '../content/types';
 import { DEFAULT_MISSION_WEIGHTS } from '../content/meta';
@@ -68,12 +68,18 @@ export function seedLabel(seed: string): string {
 }
 
 /** RNG de um "propósito" da missão (parâmetros, testes, curva…): fluxos independentes. */
-export function missionRng(m: AiMission, seed: string, purpose: string): MissionRng {
+export function missionRng(m: { id: string }, seed: string, purpose: string): MissionRng {
   return makeRng(`${m.id}|${seed}|${purpose}`);
 }
 
-export function paramsFor(m: AiMission, seed: string): MissionParams {
-  return m.params.generate(missionRng(m, seed, 'params'));
+/**
+ * O que o motor precisa para sortear parâmetros: um id e o gerador. Missões usam só o RNG;
+ * o Projeto final também recebe a semente (para derivar números comuns a todas as etapas).
+ */
+export type ParamSource = { id: string; params: { generate: (rng: MissionRng, seed: string) => MissionParams } };
+
+export function paramsFor(m: ParamSource, seed: string): MissionParams {
+  return m.params.generate(missionRng(m, seed, 'params'), seed);
 }
 
 export function pickTwist(m: AiMission, seed: string): MissionTwist {
@@ -153,12 +159,21 @@ export const DEFAULT_PROMPT_MIN = 200;
 export type PromptCheckResult = { label: string; ok: boolean };
 
 export function checkPrompt(m: AiMission, p: MissionParams, text: string): PromptCheckResult[] {
+  return checkText(m.prompt, p, text, m.brief);
+}
+
+/**
+ * Checagens automáticas de um texto escrito (prompt da missão, ADR/RFC do Projeto final):
+ * tamanho mínimo, cada `check` (alguma alternativa citada) e, se houver `brief`, que o texto
+ * não seja cópia do enunciado.
+ */
+export function checkText(spec: { minChars?: number; checks: PromptCheck[] }, p: MissionParams, text: string, brief: MissionTemplate[] = []): PromptCheckResult[] {
   const norm = normalizeForMatch(text);
-  const min = m.prompt.minChars ?? DEFAULT_PROMPT_MIN;
+  const min = spec.minChars ?? DEFAULT_PROMPT_MIN;
   const out: PromptCheckResult[] = [
     { label: `Tem pelo menos ${min} caracteres`, ok: text.trim().length >= min },
   ];
-  for (const c of m.prompt.checks) {
+  for (const c of spec.checks) {
     out.push({
       label: fill(c.label, p),
       ok: c.anyOf.some((alt) => {
@@ -167,8 +182,9 @@ export function checkPrompt(m: AiMission, p: MissionParams, text: string): Promp
       }),
     });
   }
-  const brief = m.brief.map((b) => fill(b, p)).join(' ');
-  out.push({ label: 'Está com suas palavras (não é cópia do enunciado)', ok: briefOverlap(text, brief) < MAX_BRIEF_OVERLAP });
+  if (brief.length === 0) return out;
+  const joined = brief.map((b) => fill(b, p)).join(' ');
+  out.push({ label: 'Está com suas palavras (não é cópia do enunciado)', ok: briefOverlap(text, joined) < MAX_BRIEF_OVERLAP });
   return out;
 }
 
@@ -328,7 +344,7 @@ export type HiddenSuite = { args: unknown[][]; tags: string[]; expected: string[
 
 /** `cases`: os casos já gerados para esta semente e estes parâmetros (o validador reaproveita os que conferiu). */
 export function hiddenSuite(
-  m: AiMission & { result: MissionCodeResult },
+  m: ParamSource & { result: MissionCodeResult },
   seed: string,
   p = paramsFor(m, seed),
   cases = m.result.tests(p, missionRng(m, seed, 'testes')),

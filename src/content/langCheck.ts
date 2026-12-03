@@ -11,6 +11,7 @@ import type { AiMission, CodeLang, Discipline, MissionCodeResult, MissionParams 
 import { detectSourceLang, findMarkers, isJsFamily, isPerLang, LANGS, langsOf, MARKER_RE } from '../lib/langs';
 import { paramsFor, validatorSeeds } from '../lib/missions';
 import type { Issue } from './validate';
+import type { Project } from './projeto/types';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -287,6 +288,32 @@ export function langGaps(disciplines: Discipline[], allow: { where: string }[] =
     }
   }
   return out;
+}
+
+/**
+ * O Projeto final no formato de trilha, só para a cobertura (`langGaps`): cada etapa vira uma
+ * "fase" com o enunciado como passo, as questões (numa semente) como desafio e o código da etapa
+ * (assinatura, esqueleto e programa do modo local) como visuais por linguagem. Assim o modo
+ * estrito também cobra o projeto.
+ */
+export function projectAsTrack(project: Project): Discipline {
+  const seed = validatorSeeds(1)[0];
+  return {
+    id: project.id,
+    phases: project.stages.map((s) => {
+      const p = paramsFor(s, seed);
+      const r = s.result;
+      const step = {
+        title: s.title, summary: s.summary, task: s.task, deliverables: s.deliverables, acceptance: s.acceptance,
+        expected: s.expected, builds: s.builds, twist: s.twist, shown: s.params.shown.map((x) => x.label), text: s.text,
+        questionsIntro: s.questions?.intro,
+        // Como `output` (não visual): código em texto puro é deduzido (JS conta como pendente, não como pseudocódigo).
+        code: r ? [r.signature, r.starter, r.local.main].map((code) => ({ type: 'output', code })) : [],
+        local: r ? [...r.local.input, ...r.local.output, ...r.tags.map((t) => t.hint)] : [],
+      };
+      return { id: s.id, status: 'pronto', lessons: [{ id: 'etapa', objectives: [], steps: [step] }], challenge: { intro: '', questions: s.questions?.questions(p) ?? [] } };
+    }),
+  } as unknown as Discipline;
 }
 
 /** Contagem por trilha → fase → tipo. */

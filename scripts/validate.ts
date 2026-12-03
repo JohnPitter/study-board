@@ -16,10 +16,12 @@ import { manifest } from '../src/content/manifest.generated';
 import { diffMeta, toMeta } from '../src/content/meta';
 import type { Discipline } from '../src/content/types';
 import { validateContent, type CodeRunner, type Issue, type MissionStats } from '../src/content/validate';
-import { langGaps, summarizeGaps, type LangGap } from '../src/content/langCheck';
+import { langGaps, projectAsTrack, summarizeGaps, type LangGap } from '../src/content/langCheck';
 import { LANG_ALLOW, STRICT_LANGS_DEFAULT } from '../src/content/langs-config';
 import { questionSamples, visualSamples } from '../src/dev/samples';
 import { iconNames } from '../src/ui/icons';
+import { project } from '../src/content/projeto';
+import { validateProject, type ProjectStats } from '../src/content/projeto/validate';
 
 const samples: Discipline = {
   id: 'amostras',
@@ -117,6 +119,10 @@ const issues = [
   ...validateContent([samples], { iconNames }).map((i) => ({ ...i, where: `[galeria] ${i.where}` })),
 ];
 
+// Projeto final: metadados, saídas esperadas reproduzíveis pela semente, referência JS, textos de referência.
+const projectStats: ProjectStats[] = [];
+issues.push(...validateProject(project, { trackIds: disciplines.map((d) => d.id), runCode, seeds: 12, onStats: (s) => projectStats.push(s) }));
+
 // O manifesto leve (usado pelo app) não pode divergir do conteúdo completo.
 // Compara por estrutura (não por bytes: CRLF/indentação não importam).
 const manifestDiff = diffMeta(disciplines.map(toMeta), manifest);
@@ -132,9 +138,11 @@ if (loaderIds !== manifestIds) {
 // Cobertura de linguagens: aviso por trilha/fase; `--strict-langs` (ou STRICT_LANGS_DEFAULT) vira erro.
 const argv = process.argv.slice(2);
 const strictLangs = argv.includes('--strict-langs') || (STRICT_LANGS_DEFAULT && !argv.includes('--no-strict-langs'));
-const gaps = langGaps(disciplines, LANG_ALLOW);
+// O Projeto final entra na cobertura como mais uma "trilha" (o modo estrito também cobra ele).
+const projectTrack = projectAsTrack(project);
+const gaps = langGaps([...disciplines, projectTrack], LANG_ALLOW);
 const pending = gaps.filter((g) => g.kind !== 'pseudo');
-reportLangs(gaps, strictLangs, argv.includes('--langs-list'));
+reportLangs(gaps, strictLangs, argv.includes('--langs-list'), [...disciplines, projectTrack]);
 if (strictLangs) {
   for (const g of pending) issues.push({ level: 'error', where: g.where, message: `sem tradução (${g.kind === 'code' ? 'código' : 'texto'}; falta ${g.missing.join(', ')}): ${g.sample}` });
 } else if (pending.length) {
@@ -171,6 +179,16 @@ for (const s of missionStats) {
   console.log(`missão ${s.id} [${s.kind}]: ${parts.join(' · ')}`);
 }
 
+for (const s of projectStats) {
+  const parts = [`${s.seeds} sementes`];
+  if (s.cases) parts.push(`${s.cases} casos (saída esperada reproduzível)`);
+  if (s.referencePassed !== undefined) parts.push(`referência JS passou ${s.referencePassed}/${s.cases}`);
+  if (s.slowTimedOut !== undefined) parts.push(`solução lenta estourou o tempo ${s.slowTimedOut}×`);
+  if (s.questions) parts.push(`${s.questions} questões`);
+  if (s.textChecks) parts.push(`texto de referência passa nas ${s.textChecks} checagens`);
+  console.log(`projeto ${s.id}: ${parts.join(' · ')}`);
+}
+
 for (const w of warnings) console.warn(`aviso  ${w.where}: ${w.message}`);
 for (const e of errors) console.error(`ERRO   ${e.where}: ${e.message}`);
 console.log(
@@ -182,16 +200,16 @@ process.exit(errors.length ? 1 : 0);
 }
 
 /** Tabela "itens sem tradução por linguagem", por trilha e fase. */
-function reportLangs(gaps: LangGap[], strict: boolean, list: boolean) {
+function reportLangs(gaps: LangGap[], strict: boolean, list: boolean, tracks: Discipline[]) {
   const sum = summarizeGaps(gaps);
-  const order = disciplines.map((d) => d.id);
+  const order = tracks.map((d) => d.id);
   console.log(`\nTradução por linguagem (JS → Python/Java/C#)${strict ? ' [estrito]' : ''}: código pendente · texto candidato · pseudocódigo (neutro, opcional)`);
   let tc = 0;
   let tt = 0;
   let tp = 0;
   for (const id of order) {
     const phases = sum.get(id);
-    const d = disciplines.find((x) => x.id === id)!;
+    const d = tracks.find((x) => x.id === id)!;
     const ids = [...d.phases.map((p) => p.id), 'missão'];
     const rows = ids.map((pid) => ({ pid, c: phases?.get(pid) ?? { code: 0, text: 0, pseudo: 0 } }));
     const c = rows.reduce((n, r) => n + r.c.code, 0);

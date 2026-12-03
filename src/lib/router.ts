@@ -10,6 +10,8 @@ export type Route =
   | { name: 'mission'; id: string }
   | { name: 'progress' }
   | { name: 'challenges' }
+  /** Projeto final: visão geral (`stage` ausente) ou a etapa `stage` (1..7). */
+  | { name: 'project'; stage?: number }
   | { name: 'gallery' }
   | { name: 'not-found'; path: string };
 
@@ -42,6 +44,8 @@ export function parseRoute(hash: string): Route {
   if (head === 'm' && a && parts.length === 2) return { name: 'mission', id: a };
   if (head === 'progresso' && parts.length === 1) return { name: 'progress' };
   if (head === 'desafios' && parts.length === 1) return { name: 'challenges' };
+  if (head === 'projeto' && parts.length === 1) return { name: 'project' };
+  if (head === 'projeto' && a && parts.length === 2 && /^[1-9]$/.test(a)) return { name: 'project', stage: Number(a) };
   if (head === 'dev' && a === 'galeria') return { name: 'gallery' };
   return { name: 'not-found', path };
 }
@@ -69,4 +73,5 @@ export const href = {
   mission: (disciplineId: string) => `#/m/${disciplineId}`,
   progress: () => '#/progresso',
   challenges: () => '#/desafios',
+  project: (stage?: number) => (stage ? `#/projeto/${stage}` : '#/projeto'),
 };
