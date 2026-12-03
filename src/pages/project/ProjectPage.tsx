@@ -116,6 +116,10 @@ function Overview({ proj, seed }: { proj: ProjectStage[]; seed?: string }) {
               <a className="btn btn-primary" href={href.project(sum.next.n)}>
                 <Play aria-hidden="true" /> {prog.missions[sum.next.id]?.attempts ? 'Refazer' : 'Continuar'}: etapa {sum.next.n}
               </a>
+            ) : sum.done ? (
+              <button type="button" className="btn btn-primary" onClick={() => document.getElementById('pj-built')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+                <PartyPopper aria-hidden="true" /> Ver o que você construiu
+              </button>
             ) : null}
             {seed && !confirmRestart && (
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirmRestart(true)}>
@@ -202,7 +206,7 @@ function Built({ proj }: { proj: ProjectStage[] }) {
   const all = done.length === proj.length;
   const avg = Math.round(done.reduce((n, s) => n + (prog.missions[s.id]?.best ?? 0), 0) / done.length);
   return (
-    <section className={`card pj-built${all ? ' is-done' : ''}`} aria-labelledby="pj-built-title">
+    <section id="pj-built" className={`card pj-built${all ? ' is-done' : ''}`} aria-labelledby="pj-built-title" style={{ scrollMarginTop: 80 }}>
       <div className="pj-built-head">
         {all ? <ScoreRing percent={avg} passed /> : <span className="pj-built-icon" aria-hidden="true"><Hammer /></span>}
         <div>
