@@ -1,4 +1,4 @@
-import type { FlowVisual, IoVisual, Phase, TreeVisual } from '../types';
+import type { CodeByLang, CodeVar, FlowVisual, IoVisual, PerLang, Phase, TreeVisual } from '../types';
 
 /* ------------------------------------------------------------------ */
 /* Visuais reaproveitados entre passos (mesmo visual, estados diferentes) */
@@ -54,6 +54,40 @@ const loginFlow: FlowVisual = {
 };
 
 const algoritmoTroco = 'leia valorCompra\nleia valorPago\ntroco ← valorPago - valorCompra\nescreva troco';
+
+/*
+ * O mesmo algoritmo na linguagem escolhida. Os valores ficam escritos no código (no lugar de
+ * `leia`) para as quatro linguagens terem as MESMAS 4 linhas: o destaque e o "linha N" do texto
+ * servem para todas.
+ */
+function trocoEm(invertido: boolean): CodeByLang {
+  const [a, b] = invertido ? ['valorCompra', 'valorPago'] : ['valorPago', 'valorCompra'];
+  const [pa, pb] = invertido ? ['valor_compra', 'valor_pago'] : ['valor_pago', 'valor_compra'];
+  return {
+    javascript: `const valorCompra = 37;\nconst valorPago = 50;\nconst troco = ${a} - ${b};\nconsole.log(troco);`,
+    python: `valor_compra = 37\nvalor_pago = 50\ntroco = ${pa} - ${pb}\nprint(troco)`,
+    java: `int valorCompra = 37;\nint valorPago = 50;\nint troco = ${a} - ${b};\nSystem.out.println(troco);`,
+    csharp: `int valorCompra = 37;\nint valorPago = 50;\nint troco = ${a} - ${b};\nConsole.WriteLine(troco);`,
+  };
+}
+
+/** Memória do troco: Python usa snake_case nos nomes. `changed` marca o que a linha acabou de mudar. */
+function memoriaTroco(compra: string, pago: string, troco: string, changed: [boolean, boolean, boolean]): PerLang<CodeVar[]> {
+  const vars = (c: string, p: string): CodeVar[] => [
+    { name: c, value: compra, changed: changed[0] || undefined },
+    { name: p, value: pago, changed: changed[1] || undefined },
+    { name: 'troco', value: troco, changed: changed[2] || undefined },
+  ];
+  const camel = vars('valorCompra', 'valorPago');
+  return { javascript: camel, python: vars('valor_compra', 'valor_pago'), java: camel, csharp: camel };
+}
+
+const pedidoDuplo: CodeByLang = {
+  javascript: 'const preco = 40;\nconst taxa = 5;\nlet total = preco + taxa;\ntotal = total * 2;\nconsole.log(total);',
+  python: 'preco = 40\ntaxa = 5\ntotal = preco + taxa\ntotal = total * 2\nprint(total)',
+  java: 'int preco = 40;\nint taxa = 5;\nint total = preco + taxa;\ntotal = total * 2;\nSystem.out.println(total);',
+  csharp: 'int preco = 40;\nint taxa = 5;\nint total = preco + taxa;\ntotal = total * 2;\nConsole.WriteLine(total);',
+};
 
 /* ------------------------------------------------------------------ */
 /* Fase                                                                */
@@ -413,18 +447,14 @@ export const phase: Phase = {
           kind: 'exemplo',
           body: [
             'O computador executa **uma linha de cada vez, em ordem**. Vamos acompanhar com uma compra de 37 paga com 50.',
-            'Linhas 1 e 2: o programa lê os dois valores e guarda cada um na sua caixinha. Veja a tabela **Memória** ao lado do código.',
+            'Ao lado está o mesmo algoritmo escrito em **{{js=JavaScript | py=Python | java=Java | cs=C#}}**: os dois valores já vêm escritos no código (no lugar de `leia`), a seta `←` vira `=` e `escreva` vira `{{js=console.log | py=print | java=System.out.println | cs=Console.WriteLine}}`.',
+            'Linhas 1 e 2: o programa guarda os dois valores, cada um na sua caixinha (variável). Veja a tabela **Memória** ao lado do código.',
           ],
           visual: {
             type: 'code',
-            lang: 'pseudo',
-            code: algoritmoTroco,
+            code: trocoEm(false),
             highlight: [1, 2],
-            vars: [
-              { name: 'valorCompra', value: '37', changed: true },
-              { name: 'valorPago', value: '50', changed: true },
-              { name: 'troco', value: '—' },
-            ],
+            vars: memoriaTroco('37', '50', '—', [true, true, false]),
             output: [],
           },
         },
@@ -433,18 +463,13 @@ export const phase: Phase = {
           kind: 'exemplo',
           body: [
             'Linha 3: o computador calcula 50 − 37 e guarda o resultado, 13, na caixinha `troco`.',
-            'Linha 4: `escreva troco` mostra 13 no console. Não há mais linhas, então o algoritmo termina.',
+            'Linha 4: `{{js=console.log(troco) | py=print(troco) | java=System.out.println(troco) | cs=Console.WriteLine(troco)}}` mostra 13 no console. Não há mais linhas, então o algoritmo termina.',
           ],
           visual: {
             type: 'code',
-            lang: 'pseudo',
-            code: algoritmoTroco,
+            code: trocoEm(false),
             highlight: [3, 4],
-            vars: [
-              { name: 'valorCompra', value: '37' },
-              { name: 'valorPago', value: '50' },
-              { name: 'troco', value: '13', changed: true },
-            ],
+            vars: memoriaTroco('37', '50', '13', [false, false, true]),
             output: ['13'],
           },
         },
@@ -461,14 +486,9 @@ export const phase: Phase = {
           },
           visual: {
             type: 'code',
-            lang: 'pseudo',
-            code: 'leia valorCompra\nleia valorPago\ntroco ← valorCompra - valorPago\nescreva troco',
+            code: trocoEm(true),
             highlight: [3],
-            vars: [
-              { name: 'valorCompra', value: '37' },
-              { name: 'valorPago', value: '50' },
-              { name: 'troco', value: '-13', changed: true },
-            ],
+            vars: memoriaTroco('37', '50', '-13', [false, false, true]),
             output: ['-13'],
             note: 'A ordem da subtração foi trocada.',
           },
@@ -510,10 +530,9 @@ export const phase: Phase = {
           ],
           visual: {
             type: 'code',
-            lang: 'pseudo',
-            code: 'preço ← 40\ntaxa ← 5\ntotal ← preço + taxa\ntotal ← total * 2\nescreva total',
+            code: pedidoDuplo,
             vars: [
-              { name: 'preço', value: '?' },
+              { name: 'preco', value: '?' },
               { name: 'taxa', value: '?' },
               { name: 'total', value: '?' },
             ],
@@ -523,7 +542,7 @@ export const phase: Phase = {
           check: {
             type: 'output',
             prompt: 'O que o algoritmo escreve no console?',
-            code: 'preço ← 40\ntaxa ← 5\ntotal ← preço + taxa\ntotal ← total * 2\nescreva total',
+            code: pedidoDuplo,
             answer: '90',
             explanation:
               'Na linha 3, total recebe 40 + 5 = 45. Na linha 4, total recebe 45 * 2 = 90 (o valor antigo é substituído). A linha 5 escreve 90.',
@@ -622,7 +641,12 @@ export const phase: Phase = {
       {
         type: 'output',
         prompt: 'O que este algoritmo escreve?',
-        code: 'a ← 7\nb ← 3\na ← a + b\nb ← a - b\nescreva b',
+        code: {
+          javascript: 'let a = 7;\nlet b = 3;\na = a + b;\nb = a - b;\nconsole.log(b);',
+          python: 'a = 7\nb = 3\na = a + b\nb = a - b\nprint(b)',
+          java: 'int a = 7;\nint b = 3;\na = a + b;\nb = a - b;\nSystem.out.println(b);',
+          csharp: 'int a = 7;\nint b = 3;\na = a + b;\nb = a - b;\nConsole.WriteLine(b);',
+        },
         answer: '7',
         explanation:
           'Linha 3: a recebe 7 + 3 = 10. Linha 4: b recebe a − b = 10 − 3 = 7. Repare que a linha 4 usa o valor **novo** de a, porque a linha 3 já foi executada.',
@@ -630,7 +654,12 @@ export const phase: Phase = {
       {
         type: 'bugline',
         prompt: 'Este algoritmo deveria calcular a média de **duas** notas. Em qual linha está o bug?',
-        code: 'leia nota1\nleia nota2\nsoma ← nota1 + nota2\nmedia ← soma / 3\nescreva media',
+        code: {
+          javascript: 'const nota1 = 8;\nconst nota2 = 6;\nconst soma = nota1 + nota2;\nconst media = soma / 3;\nconsole.log(media);',
+          python: 'nota1 = 8\nnota2 = 6\nsoma = nota1 + nota2\nmedia = soma / 3\nprint(media)',
+          java: 'double nota1 = 8;\ndouble nota2 = 6;\ndouble soma = nota1 + nota2;\ndouble media = soma / 3;\nSystem.out.println(media);',
+          csharp: 'double nota1 = 8;\ndouble nota2 = 6;\ndouble soma = nota1 + nota2;\ndouble media = soma / 3;\nConsole.WriteLine(media);',
+        },
         answer: 4,
         explanation:
           'A média de duas notas é a soma dividida por 2. A linha 4 divide por 3, e o computador faz a conta errada sem reclamar, porque executa exatamente o que está escrito.',

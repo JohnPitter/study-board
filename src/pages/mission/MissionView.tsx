@@ -8,10 +8,11 @@ import type { DisciplineMeta } from '../../content';
 import type { AiMission, MissionCodeResult, MissionStageId } from '../../content/types';
 import { cleanMet, passCriteriaOf } from '../../lib/exercises';
 import {
-  buildContext, DEFAULT_DESIGN_RESULT_PASS, fill, hiddenSuite, missionPassOf, newSeed, paramsFor, pickTwist, reviewScore,
+  buildContext, DEFAULT_DESIGN_RESULT_PASS, fill, hiddenSuite, runsInBrowser, type CodeMode, missionPassOf, newSeed, paramsFor, pickTwist, reviewScore,
   seedLabel, shownValue, STAGE_LABEL, STAGE_ORDER, weightedScore, weightsOf,
 } from '../../lib/missions';
-import { clearMissionDrafts, recordMission, startMission, useProgress } from '../../lib/progress';
+import { resolve } from '../../lib/langs';
+import { clearMissionDrafts, recordMission, startMission, useLang, useProgress } from '../../lib/progress';
 import { renderInline } from '../../ui/RichText';
 import { ScoreRing } from '../ChallengeView';
 import { Crumbs } from '../common';
@@ -88,8 +89,8 @@ function MissionRun({ d, m, seed }: { d: DisciplineMeta; m: AiMission; seed: str
   const prog = useProgress();
   const rec = prog.missions[m.id];
   const p = useMemo(() => paramsFor(m, seed), [m, seed]);
-  const starter = m.result.kind === 'code' ? fill(m.result.starter, p) : '';
-  const [draft, setDraft] = useState<Draft>(() => loadDraft(m.id, seed, starter));
+  const lang = useLang();
+  const [draft, setDraft] = useState<Draft>(() => loadDraft(m.id, seed));
   const update = useCallback((f: (d: Draft) => Draft) => setDraft((cur) => f(cur)), []);
   const wide = useWide();
   const topRef = useRef<HTMLDivElement>(null);
@@ -111,7 +112,10 @@ function MissionRun({ d, m, seed }: { d: DisciplineMeta; m: AiMission; seed: str
   }, [m.id]);
 
   const planQs = useMemo(() => m.plan.questions(p), [m, p]);
-  const context = useMemo(() => buildContext(m, p, seed), [m, p, seed]);
+  const codeMode: CodeMode | undefined = m.result.kind !== 'code'
+    ? undefined
+    : draft.mode === 'local' && m.result.local ? 'local' : runsInBrowser(m.result.shownLang ?? 'javascript') ? 'browser' : 'local';
+  const context = useMemo(() => buildContext(m, p, seed, lang, codeMode), [m, p, seed, lang, codeMode]);
   const code = m.result.kind === 'code' ? (m.result as MissionCodeResult) : undefined;
   const suite = useMemo(() => (code ? hiddenSuite(m as AiMission & { result: MissionCodeResult }, seed, p) : undefined), [m, code, seed, p]);
   const designQs = useMemo(() => (m.result.kind === 'design' ? m.result.questions(p) : []), [m, p]);
@@ -144,7 +148,7 @@ function MissionRun({ d, m, seed }: { d: DisciplineMeta; m: AiMission; seed: str
   const frac = (qs: unknown[], as: (QA | null)[]) => (qs.length ? qs.filter((_, i) => as[i]?.correct).length / qs.length : 0);
   const computeFinal = (dr: Draft): NonNullable<Draft['final']> => {
     const fixesRight = errors.filter((_, i) => dr.review.fixes[i]?.correct).length;
-    const rs = reviewScore(errors.map((e) => e.line), dr.review.marked, fixesRight);
+    const rs = reviewScore(errors.map((e) => resolve(e.line)), dr.review.marked, fixesRight);
     let teach = 0;
     if (dr.teach && dr.teach.value.type === 'aberta') {
       teach = Math.min(1, cleanMet(m.teachBack, dr.teach.value.met).length / passCriteriaOf(m.teachBack));
@@ -225,7 +229,7 @@ function MissionRun({ d, m, seed }: { d: DisciplineMeta; m: AiMission; seed: str
       break;
     case 3:
       body = code && suite ? (
-        <CodeStage r={code} draft={draft} update={update} suite={suite} />
+        <CodeStage m={m} r={code} p={p} seed={seed} draft={draft} update={update} suite={suite} />
       ) : (
         <div className="ms-stage">
           <p className="ms-lead">{m.result.kind === 'design' ? renderInline(m.result.intro) : null}</p>

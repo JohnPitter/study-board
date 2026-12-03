@@ -6,7 +6,9 @@
 import type {
   AiMission, MissionCodeResult, MissionParams, MissionRng, MissionStageId, MissionTemplate, MissionTwist,
 } from '../content/types';
+import type { CodeLang } from '../content/types';
 import { DEFAULT_MISSION_WEIGHTS } from '../content/meta';
+import { DEFAULT_LANG, LANG_INFO, resolve } from './langs';
 
 /* ------------------------------------------------------------------ */
 /* Semente e RNG                                                       */
@@ -183,7 +185,23 @@ function plain(s: string): string {
  * assinatura e entregável. Monta só a partir da lista explícita (`brief`,
  * `params.shown`, `deliverable`, `signature`): nada de testes, oráculos ou gabaritos.
  */
-export function buildContext(m: AiMission, p: MissionParams, seed: string): string {
+/** Como o código da missão é entregue: rodando no navegador (JS/Python) ou no computador do aluno. */
+export type CodeMode = 'browser' | 'local';
+
+/** O que dizer à IA sobre a linguagem (só biblioteca padrão, para o código rodar igual em qualquer máquina). */
+export const LANG_CONTEXT: Record<CodeLang, string> = {
+  javascript: 'JavaScript puro (sem TypeScript, sem bibliotecas)',
+  python: 'Python 3.11+ (só a biblioteca padrão)',
+  java: 'Java 17 (só a biblioteca padrão)',
+  csharp: 'C# 12 / .NET 8+ (só a biblioteca padrão)',
+};
+
+/** Linguagens que rodam no navegador (Web Worker; Python via Pyodide). */
+export function runsInBrowser(lang: CodeLang): boolean {
+  return lang === 'javascript' || lang === 'python';
+}
+
+export function buildContext(m: AiMission, p: MissionParams, seed: string, lang: CodeLang = DEFAULT_LANG, mode: CodeMode = 'browser'): string {
   const lines: string[] = [];
   lines.push(`# ${plain(m.title)}`);
   lines.push('');
@@ -195,9 +213,19 @@ export function buildContext(m: AiMission, p: MissionParams, seed: string): stri
   for (const s of m.params.shown) lines.push(`- ${s.label}: ${plain(shownValue(m, s.key, p))}`);
   lines.push('');
   if (m.result.kind === 'code') {
+    const r = m.result;
+    // A linguagem do contexto é a do código exibido (sem tradução da missão, vale o JavaScript).
+    const shown = r.shownLang ?? lang;
     lines.push('## Formato');
-    lines.push(`- Linguagem: JavaScript puro (sem TypeScript, sem bibliotecas).`);
-    lines.push(`- Função: ${m.result.signature}`);
+    lines.push(`- Linguagem: ${LANG_CONTEXT[shown]}.`);
+    lines.push(`- Função: ${plain(resolve(r.signature, shown))}`);
+    if (mode === 'local' && r.local) {
+      lines.push(`- O programa roda no meu computador (${LANG_INFO[shown].label}): ele lê os casos da entrada padrão e imprime uma linha por caso. O programa principal já está pronto; preciso só da função.`);
+      lines.push('- Entrada (cada caso):');
+      for (const s of r.local.input) lines.push(`  ${plain(fill(s, p))}`);
+      lines.push('- Saída (uma linha por caso):');
+      for (const s of r.local.output) lines.push(`  ${plain(fill(s, p))}`);
+    }
     lines.push('');
   }
   lines.push(`## Entregável`);

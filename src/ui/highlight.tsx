@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react';
+import type { CodeLang } from '../content/types';
+import type { CodeByLang, SourceLang } from '../content/types';
+import { codeFor, highlightLang, LANG_INFO, shownLangLabel, type ShownCode, type ShownLang } from '../lib/langs';
 
-export type Lang = 'pseudo' | 'js' | 'ts' | 'python' | 'sql' | 'text';
+export type Lang = 'pseudo' | 'js' | 'ts' | 'python' | 'sql' | 'text' | 'java' | 'csharp';
 
 const KW: Record<Lang, string[]> = {
   pseudo: [
@@ -17,6 +20,7 @@ const KW: Record<Lang, string[]> = {
   python: [
     'def', 'return', 'if', 'elif', 'else', 'for', 'while', 'in', 'not', 'and', 'or', 'import', 'from', 'class',
     'True', 'False', 'None', 'try', 'except', 'raise', 'with', 'as', 'pass', 'break', 'continue', 'lambda', 'print',
+    'is', 'finally', 'yield', 'self',
   ],
   sql: [
     'select', 'from', 'where', 'and', 'or', 'not', 'order', 'by', 'limit', 'offset', 'insert', 'into', 'values',
@@ -24,6 +28,18 @@ const KW: Record<Lang, string[]> = {
     'desc', 'asc', 'count', 'null', 'is',
   ],
   text: [],
+  java: [
+    'public', 'private', 'protected', 'static', 'final', 'void', 'class', 'interface', 'new', 'return', 'if', 'else', 'for',
+    'while', 'do', 'switch', 'case', 'default', 'break', 'continue', 'try', 'catch', 'finally', 'throw', 'throws', 'import',
+    'extends', 'implements', 'this', 'super', 'null', 'true', 'false', 'int', 'long', 'double', 'float', 'boolean', 'char',
+    'var', 'record', 'enum', 'instanceof',
+  ],
+  csharp: [
+    'public', 'private', 'protected', 'internal', 'static', 'readonly', 'const', 'void', 'class', 'interface', 'struct',
+    'record', 'new', 'return', 'if', 'else', 'for', 'foreach', 'while', 'do', 'switch', 'case', 'default', 'break', 'continue',
+    'try', 'catch', 'finally', 'throw', 'using', 'namespace', 'this', 'null', 'true', 'false', 'int', 'long', 'double',
+    'decimal', 'bool', 'char', 'string', 'var', 'in', 'is', 'out', 'ref', 'async', 'await', 'enum',
+  ],
 };
 KW.ts = [...KW.js, 'type', 'interface', 'number', 'string', 'boolean', 'enum', 'implements', 'extends'];
 
@@ -73,11 +89,34 @@ export function splitLines(code: string): string[] {
   return code.replace(/\n+$/, '').split('\n');
 }
 
-/** Bloco de código estático com números de linha. */
-export function CodeBlock({ code, lang = 'pseudo', highlight = [] }: { code: string; lang?: Lang; highlight?: number[] }) {
+/** Selo discreto: falta a versão na linguagem escolhida, então o exemplo está em JavaScript. */
+export function FallbackTag({ want, from }: { want: CodeLang; from: ShownLang }) {
+  const src = shownLangLabel(from);
+  return (
+    <span className="lang-fallback" title={`Ainda não há versão em ${LANG_INFO[want].label}: este exemplo está em ${src}.`}>
+      exemplo em {src}
+    </span>
+  );
+}
+
+/** Cabeçalho de um bloco de código: nome da linguagem (+ selo de fallback). Texto puro não tem cabeçalho. */
+export function CodeHead({ shown, want }: { shown: ShownCode; want: CodeLang }) {
+  if (shown.lang === 'text' && !shown.fallback) return null;
+  return (
+    <div className="code-head">
+      <span className="code-head-lang">{shownLangLabel(shown.lang)}</span>
+      {shown.fallback && <FallbackTag want={want} from={shown.lang} />}
+    </div>
+  );
+}
+
+/** Bloco de código estático com números de linha (e cabeçalho opcional com a linguagem). */
+export function CodeBlock({ code, lang = 'pseudo', highlight = [], head }: { code: string; lang?: Lang; highlight?: number[]; head?: ReactNode }) {
   const lines = splitLines(code);
   const hl = new Set(highlight);
   return (
+    <>
+    {head}
     <pre className="code-block" tabIndex={0} aria-label="Código">
       <code>
         {lines.map((l, i) => (
@@ -88,5 +127,13 @@ export function CodeBlock({ code, lang = 'pseudo', highlight = [] }: { code: str
         ))}
       </code>
     </pre>
+    </>
   );
+}
+
+/** Código de uma questão (`mcq`/`multi`/`output`/`aberta`) na linguagem do aluno, com cabeçalho. */
+export function QuestionCode({ item, lang }: { item: { code?: CodeByLang; lang?: SourceLang; shownLang?: CodeLang; langFallback?: boolean }; lang: CodeLang }) {
+  const shown = codeFor(item, lang);
+  if (!shown || !shown.code) return null;
+  return <CodeBlock code={shown.code} lang={highlightLang(shown.lang)} head={<CodeHead shown={shown} want={lang} />} />;
 }

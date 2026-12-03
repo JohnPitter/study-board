@@ -1,4 +1,5 @@
-import type { Question } from '../content/types';
+import type { CodeLang, Question } from '../content/types';
+import { DEFAULT_LANG, resolve } from './langs';
 import { cleanMet, minCharsOf, passCriteriaOf, walkScenario } from './exercises';
 
 /** trim + espaços colapsados + minúsculas. */
@@ -107,7 +108,11 @@ function stripQuotes(s: string): string {
   return s;
 }
 
-export function isCorrect(q: Question, a: AnswerValue): boolean {
+/**
+ * A resposta está certa? `lang` = linguagem do aluno (`answer`/`accept` de `output` e a linha de
+ * `bugline` podem variar por linguagem; conteúdo já resolvido por `localize` ignora o parâmetro).
+ */
+export function isCorrect(q: Question, a: AnswerValue, lang: CodeLang = DEFAULT_LANG): boolean {
   switch (q.type) {
     case 'mcq':
       return a.type === 'mcq' && a.choice === q.answer;
@@ -120,7 +125,7 @@ export function isCorrect(q: Question, a: AnswerValue): boolean {
       if (a.type !== 'output') return false;
       const raw = normalizeAnswer(a.text);
       const gots = [raw, stripQuotes(raw)];
-      return [q.answer, ...(q.accept ?? [])].some((x) => {
+      return [resolve(q.answer, lang), ...(q.accept === undefined ? [] : resolve(q.accept, lang))].some((x) => {
         const want = normalizeAnswer(x);
         // Vírgula ≡ ponto decimal apenas se AMBOS forem número puro.
         return gots.some(
@@ -140,7 +145,7 @@ export function isCorrect(q: Question, a: AnswerValue): boolean {
       return cands.some((v) => Number.isFinite(v) && Math.abs(v - q.answer) <= tol);
     }
     case 'bugline':
-      return a.type === 'bugline' && a.line === q.answer;
+      return a.type === 'bugline' && a.line === resolve(q.answer, lang);
     case 'aberta':
       return (
         a.type === 'aberta' &&

@@ -1,4 +1,7 @@
 import type { Lesson, StepMetric, Visual } from '../../content/types';
+import { resolve } from '../../lib/langs';
+
+// O conteúdo chega já resolvido na linguagem do aluno (`localize`): `resolve` aqui só satisfaz os tipos.
 
 export const VISUAL_NAME: Record<Visual['type'], string> = {
   flow: 'fluxo',
@@ -66,12 +69,16 @@ export function stageMetrics(lesson: Lesson, idx: number): StepMetric[] {
         { label: 'Em foco', value: list(v.nodes.filter((n) => n.state === 'active' || n.state === 'match').map((n) => n.label), 3) },
       ];
     }
-    case 'code':
+    case 'code': {
+      const hl = resolve(v.highlight ?? []);
+      const vars = resolve(v.vars ?? []);
+      const out = resolve(v.output ?? []);
       return [
-        { label: 'Linha', value: v.highlight?.length ? v.highlight.join(', ') : '—' },
-        { label: 'Variáveis', value: v.vars?.length ? list(v.vars.map((x) => `${x.name}=${x.value}`), 2) : '—' },
-        { label: 'Saída', value: v.output?.length ? short(v.output[v.output.length - 1]) : '—' },
+        { label: 'Linha', value: hl.length ? hl.join(', ') : '—' },
+        { label: 'Variáveis', value: vars.length ? list(vars.map((x) => `${x.name}=${x.value}`), 2) : '—' },
+        { label: 'Saída', value: out.length ? short(out[out.length - 1]) : '—' },
       ];
+    }
     case 'metrics':
       return v.tiles.slice(0, 3).map((t) => ({ label: t.label, value: `${t.value}${t.unit ? ` ${t.unit}` : ''}` }));
     case 'timeline': {
@@ -164,12 +171,12 @@ export function stageChanges(lesson: Lesson, idx: number): Change[] {
     }
     for (const n of prev.nodes) if (!cm.has(n.id)) out.push({ sign: '−', text: n.label });
   } else if (cur.type === 'code' && prev.type === 'code') {
-    const ph = (prev.highlight ?? []).join(',');
-    const ch = (cur.highlight ?? []).join(',');
+    const ph = resolve(prev.highlight ?? []).join(',');
+    const ch = resolve(cur.highlight ?? []).join(',');
     if (ph !== ch && ch) out.push({ sign: '~', text: `linha ${ph || '—'} → ${ch}` });
-    for (const x of cur.vars ?? []) if (x.changed) out.push({ sign: '~', text: `${x.name} = ${x.value}` });
-    const po = prev.output?.length ?? 0;
-    for (const o of (cur.output ?? []).slice(po)) out.push({ sign: '+', text: `saída: ${short(o)}` });
+    for (const x of resolve(cur.vars ?? [])) if (x.changed) out.push({ sign: '~', text: `${x.name} = ${x.value}` });
+    const po = resolve(prev.output ?? []).length;
+    for (const o of resolve(cur.output ?? []).slice(po)) out.push({ sign: '+', text: `saída: ${short(o)}` });
   } else if (cur.type === 'metrics' && prev.type === 'metrics') {
     const pm = new Map(prev.tiles.map((t) => [t.label, String(t.value)]));
     for (const t of cur.tiles) if (pm.get(t.label) !== String(t.value)) out.push({ sign: '~', text: `${t.label}: ${pm.get(t.label) ?? '—'} → ${t.value}` });

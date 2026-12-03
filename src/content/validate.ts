@@ -2,7 +2,9 @@
  * Validação estrutural do conteúdo. Função pura (sem DOM, sem CSS) para rodar
  * tanto no navegador (modo dev) quanto em `npm run validate` (Node/tsx).
  */
-import type { AiMission, Discipline, MissionCodeResult, MissionParams, Question, Visual } from './types';
+import type { AiMission, CodeLang, Discipline, MissionCodeResult, MissionParams, Question, Visual } from './types';
+import { LANG_INFO, localize, resolve } from '../lib/langs';
+import { langContractIssues } from './langCheck';
 import { passCriteriaOf, scenarioRange } from '../lib/exercises';
 import { isCorrect, type AnswerValue } from '../lib/text';
 import {
@@ -98,7 +100,31 @@ function countLines(code: string): number {
   return code.replace(/\n+$/, '').split('\n').length;
 }
 
+/**
+ * Valida o conteúdo: o contrato de linguagens (no conteúdo cru) e as checagens estruturais em CADA
+ * linguagem (o conteúdo resolvido por `localize`). As missões percorrem as sementes e rodam código só em
+ * JavaScript; nas outras linguagens ficam as checagens estáticas. Problemas que só aparecem numa
+ * linguagem vêm prefixados com ela (ex.: `[Python] pensamento-f1 …`).
+ */
 export function validateContent(disciplines: Discipline[], opts: ValidateOptions = {}): Issue[] {
+  const issues: Issue[] = [...langContractIssues(disciplines)];
+  const key = (i: Issue) => `${i.level}|${i.where}|${i.message}`;
+  const base = validateResolved(disciplines.map((d) => localize(d, 'javascript')), opts);
+  issues.push(...base);
+  const seen = new Set(base.map(key));
+  for (const lang of ['python', 'java', 'csharp'] as CodeLang[]) {
+    const more = validateResolved(disciplines.map((d) => localize(d, lang)), { iconNames: opts.iconNames, seedMissions: new Set() });
+    for (const i of more) {
+      if (seen.has(key(i))) continue;
+      seen.add(key(i));
+      issues.push({ ...i, where: `[${LANG_INFO[lang].label}] ${i.where}` });
+    }
+  }
+  return issues;
+}
+
+/** Checagens estruturais de um conteúdo JÁ resolvido numa linguagem (`localize`). */
+function validateResolved(disciplines: Discipline[], opts: ValidateOptions = {}): Issue[] {
   const issues: Issue[] = [];
   const err = (where: string, message: string) => issues.push({ level: 'error', where, message });
   const warn = (where: string, message: string) => issues.push({ level: 'warning', where, message });
@@ -136,8 +162,8 @@ export function validateContent(disciplines: Discipline[], opts: ValidateOptions
         if (new Set(q.options).size !== q.options.length) err(where, 'opções repetidas');
         break;
       case 'output':
-        if (!q.code?.trim()) err(where, 'output precisa de code');
-        if (!q.answer?.trim()) err(where, 'output precisa de answer');
+        if (!resolve(q.code)?.trim()) err(where, 'output precisa de code');
+        if (!resolve(q.answer)?.trim()) err(where, 'output precisa de answer');
         break;
       case 'order':
         if (q.items.length < 2) err(where, 'order precisa de ≥ 2 itens');
@@ -151,9 +177,12 @@ export function validateContent(disciplines: Discipline[], opts: ValidateOptions
         }
         break;
       case 'bugline': {
-        const n = countLines(q.code);
-        if (!Number.isInteger(q.answer) || q.answer < 1 || q.answer > n) {
-          err(where, `bugline answer ${q.answer} fora de 1..${n}`);
+        const n = countLines(resolve(q.code));
+        const ans = resolve(q.answer);
+        if (!Number.isInteger(ans) || ans < 1 || ans > n) {
+          err(where, `bugline answer ${ans} fora de 1..${n}`);
+        } else if (!resolve(q.code).replace(/\n+$/, '').split('\n')[ans - 1].trim()) {
+          err(where, `bugline answer ${ans} aponta para uma linha vazia`);
         }
         break;
       }
@@ -275,8 +304,8 @@ export function validateContent(disciplines: Discipline[], opts: ValidateOptions
         break;
       }
       case 'code': {
-        const n = countLines(v.code);
-        for (const h of v.highlight ?? []) {
+        const n = countLines(resolve(v.code));
+        for (const h of resolve(v.highlight ?? [])) {
           if (!Number.isInteger(h) || h < 1 || h > n) err(where, `code: highlight ${h} fora de 1..${n}`);
         }
         if (n > 22) warn(where, `code com ${n} linhas pode não caber no palco`);
@@ -371,15 +400,17 @@ export function validateContent(disciplines: Discipline[], opts: ValidateOptions
     }
 
     const ai = m.aiAnswer;
-    const nLines = ai.lines.length;
+    const aiLines = resolve(ai.lines);
+    const nLines = aiLines.length;
     if (nLines < 4 || nLines > 30) err(mw, `aiAnswer com ${nLines} linhas (use 4 a 30)`);
     if (ai.errors.length < 2 || ai.errors.length > 6) err(mw, `aiAnswer precisa de 2 a 6 erros plantados (tem ${ai.errors.length})`);
-    const errLines = ai.errors.map((e) => e.line);
+    const errLines = ai.errors.map((e) => resolve(e.line));
     if (new Set(errLines).size !== errLines.length) err(mw, 'aiAnswer: dois erros na mesma linha');
     ai.errors.forEach((e) => {
-      if (!Number.isInteger(e.line) || e.line < 1 || e.line > nLines) err(mw, `aiAnswer: erro plantado na linha ${e.line}, que não existe (1..${nLines})`);
-      else if (!ai.lines[e.line - 1].trim()) err(mw, `aiAnswer: erro plantado na linha ${e.line}, que está vazia`);
-      if (!e.why?.trim()) err(mw, `aiAnswer: erro da linha ${e.line} sem "why"`);
+      const line = resolve(e.line);
+      if (!Number.isInteger(line) || line < 1 || line > nLines) err(mw, `aiAnswer: erro plantado na linha ${line}, que não existe (1..${nLines})`);
+      else if (!aiLines[line - 1].trim()) err(mw, `aiAnswer: erro plantado na linha ${line}, que está vazia`);
+      if (!e.why?.trim()) err(mw, `aiAnswer: erro da linha ${line} sem "why"`);
     });
 
     if (m.twists.length < 2 || m.twists.length > 4) err(mw, `twists precisa de 2 a 4 curvas (tem ${m.twists.length})`);
@@ -396,7 +427,8 @@ export function validateContent(disciplines: Discipline[], opts: ValidateOptions
       if (code.tags.length < 3) err(mw, 'result.tags precisa de ≥ 3 tipos de caso');
       if (new Set(tagIds).size !== tagIds.length) err(mw, 'result.tags com ids repetidos');
       code.tags.forEach((t) => { if (!t.hint?.trim()) err(mw, `tag "${t.id}" sem dica`); });
-      if (!/^[A-Za-z_$][\w$]*$/.test(code.functionName)) err(mw, `functionName inválido "${code.functionName}"`);
+      const fnName = resolve(code.functionName);
+      if (!/^[A-Za-z_$][\w$]*$/.test(fnName)) err(mw, `functionName inválido "${fnName}"`);
     }
 
     if (opts.seedMissions && !opts.seedMissions.has(m.id)) return;
@@ -429,9 +461,9 @@ export function validateContent(disciplines: Discipline[], opts: ValidateOptions
       }
       for (const k of shownKeys) if (!(k in p)) once(`sk${k}`, () => err(mw, `params.shown usa "${k}", que o gerador não produz`));
       const tpls = [
-        ...m.brief, m.deliverable, ai.intro, ...ai.lines, ...ai.errors.map((e) => e.why), ...m.twists.map((t) => t.text),
+        ...m.brief, m.deliverable, ai.intro, ...aiLines, ...ai.errors.map((e) => e.why), ...m.twists.map((t) => t.text),
         ...m.prompt.checks.flatMap((c) => [c.label, ...c.anyOf]),
-        ...(code ? [code.starter, code.reference, ...(code.slowReference ? [code.slowReference] : [])] : []),
+        ...(code ? [resolve(code.starter), resolve(code.reference), ...(code.slowReference ? [code.slowReference] : [])] : []),
       ];
       for (const t of tpls) for (const k of templateKeys(t)) if (!(k in p)) once(`tk${k}`, () => err(mw, `modelo usa "{${k}}", que o gerador não produz`));
 
@@ -462,9 +494,9 @@ export function validateContent(disciplines: Discipline[], opts: ValidateOptions
       // Contexto copiável: não contém linhas da referência nem da resposta plantada.
       const ctx = buildContext(m, p, seed);
       const leak = [
-        ...(code ? fill(code.reference, p).split('\n') : []),
+        ...(code ? fill(resolve(code.reference), p).split('\n') : []),
         ...(code?.slowReference ? fill(code.slowReference, p).split('\n') : []),
-        ...ai.lines.map((l) => fill(l, p)),
+        ...aiLines.map((l) => fill(l, p)),
       ]
         .map((l) => l.trim())
         .filter((l) => l.length >= 16)
@@ -498,7 +530,8 @@ export function validateContent(disciplines: Discipline[], opts: ValidateOptions
         }
         if (opts.runCode) {
           const timeout = code.timeoutMs ?? 2000;
-          const ref = opts.runCode(fill(code.reference, p), code.functionName, suite.args, timeout);
+          const fnName = resolve(code.functionName);
+          const ref = opts.runCode(fill(resolve(code.reference), p), fnName, suite.args, timeout);
           const g = gradeMessages(ref.msgs, suite, ref.timedOut);
           stats.referencePassed! += g.passed;
           if (g.passed !== g.total) {
@@ -507,14 +540,14 @@ export function validateContent(disciplines: Discipline[], opts: ValidateOptions
           // Casos pequenos (sem os gigantes de desempenho): rodam rápido mesmo com código O(n²).
           const small = subSuite(suite, (i) => JSON.stringify(suite.args[i]).length <= SMALL_CASE_CHARS);
           if (ai.lang === 'js') {
-            const aiCode = ai.lines.map((l) => fill(l, p)).join('\n');
+            const aiCode = aiLines.map((l) => fill(l, p)).join('\n');
             // 1º os casos pequenos: se a IA já erra (saída errada ou exceção, sem estourar o tempo), a
             // invariante "compila e falha" está provada sem pagar o timeout do caso grande. Senão,
             // a suíte completa com o tempo cheio decide, como antes.
-            const runS = opts.runCode(aiCode, code.functionName, small.args, timeout);
+            const runS = opts.runCode(aiCode, fnName, small.args, timeout);
             let ga = gradeMessages(runS.msgs, small, runS.timedOut);
             if (ga.status !== 'compile' && (ga.status === 'timeout' || ga.passed === ga.total)) {
-              const run = opts.runCode(aiCode, code.functionName, suite.args, timeout);
+              const run = opts.runCode(aiCode, fnName, suite.args, timeout);
               ga = gradeMessages(run.msgs, suite, run.timedOut);
             }
             if (ga.status === 'compile') once('aiCompile', () => err(mw, `a resposta plantada da IA nem compila (${ga.message}); ela deve rodar e falhar nos testes`));
@@ -524,12 +557,12 @@ export function validateContent(disciplines: Discipline[], opts: ValidateOptions
           // Solução correta mas lenta: acerta os casos pequenos e estoura o tempo na suíte completa.
           if (code.slowReference && seeds.indexOf(seed) < SLOW_SEEDS) {
             const slowCode = fill(code.slowReference, p);
-            const rs = opts.runCode(slowCode, code.functionName, small.args, timeout);
+            const rs = opts.runCode(slowCode, fnName, small.args, timeout);
             const gs = gradeMessages(rs.msgs, small, rs.timedOut);
             if (gs.status !== 'ok' || gs.passed !== gs.total) {
               once(`slowS${seed}`, () => err(sw, `slowReference errou casos pequenos (${gs.passed}/${gs.total}; ${gs.failedTags.join(', ')}${gs.message ? `; ${gs.message}` : ''}): ela precisa ser correta`));
             }
-            const rf = opts.runCode(slowCode, code.functionName, suite.args, timeout);
+            const rf = opts.runCode(slowCode, fnName, suite.args, timeout);
             const gf = gradeMessages(rf.msgs, suite, rf.timedOut);
             if (gf.status === 'timeout') stats.slowTimedOut = (stats.slowTimedOut ?? 0) + 1;
             else once(`slowF${seed}`, () => err(sw, `slowReference terminou dentro de ${timeout} ms (${gf.passed}/${gf.total}): o teste grande não cobra a complexidade`));

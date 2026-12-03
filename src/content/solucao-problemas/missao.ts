@@ -337,15 +337,185 @@ export const mission: AiMission = {
 
   result: {
     kind: 'code',
-    functionName: 'analisarLogs',
-    signature: 'analisarLogs(linhas)',
-    starter: [
-      '// Cole aqui o código final, em JavaScript puro.',
-      'function analisarLogs(linhas) {',
-      '  // ...',
-      '  return { rota: null, p: null, amostras: 0, picoInicio: null, picoErros: 0, idsErro: [], malformadas: 0 };',
-      '}',
-    ].join('\n'),
+    functionName: { javascript: 'analisarLogs', python: 'analisar_logs', java: 'analisarLogs', csharp: 'AnalisarLogs' },
+    signature: {
+      javascript: 'analisarLogs(linhas)',
+      python: 'analisar_logs(linhas: list[str]) -> dict',
+      java: 'static Relatorio analisarLogs(List<String> linhas)',
+      csharp: 'static Relatorio AnalisarLogs(List<string> linhas)',
+    },
+    starter: {
+      javascript: [
+        '// Cole aqui o código final, em JavaScript puro.',
+        'function analisarLogs(linhas) {',
+        '  // ...',
+        '  return { rota: null, p: null, amostras: 0, picoInicio: null, picoErros: 0, idsErro: [], malformadas: 0 };',
+        '}',
+      ].join('\n'),
+      python: [
+        '# Cole aqui o código final, em Python. As chaves do dicionário são as do enunciado.',
+        'def analisar_logs(linhas):',
+        '    # ...',
+        '    return {"rota": None, "p": None, "amostras": 0, "picoInicio": None, "picoErros": 0, "idsErro": [], "malformadas": 0}',
+      ].join('\n'),
+      java: [
+        '// Cole aqui o método final, em Java. O esqueleto já define:',
+        '//   record Relatorio(String rota, Integer p, int amostras, Long picoInicio, int picoErros, List<String> idsErro, int malformadas)',
+        '// (null em rota, p e picoInicio quando não houver; java.util.* e java.util.regex.Pattern já importados)',
+        'static Relatorio analisarLogs(List<String> linhas) {',
+        '    // ...',
+        '    return new Relatorio(null, null, 0, null, 0, new ArrayList<>(), 0);',
+        '}',
+      ].join('\n'),
+      csharp: [
+        '// Cole aqui o método final, em C#. O esqueleto já define:',
+        '//   record Relatorio(string? Rota, int? P, int Amostras, long? PicoInicio, int PicoErros, List<string> IdsErro, int Malformadas)',
+        'static Relatorio AnalisarLogs(List<string> linhas)',
+        '{',
+        '    // ...',
+        '    return new Relatorio(null, null, 0, null, 0, new List<string>(), 0);',
+        '}',
+      ].join('\n'),
+    },
+    local: {
+      input: ['uma linha com `n`, o número de linhas de log;', '`n` linhas de log, **cruas**, como vieram (podem estar em branco, ter espaços nas pontas ou ser malformadas).'],
+      output: ['`rota p amostras picoInicio picoErros malformadas ids`, separados por espaço, com os ids do pico separados por vírgula (ex.: `/busca 912 40 1767225660000 7 3 req-a1,req-a2`); `-` no lugar de rota, p e picoInicio nulos e de lista de ids vazia.'],
+      encodeCase: (_p, args) => {
+        const ls = args[0] as string[];
+        return [String(ls.length), ...ls];
+      },
+      encodeResult: (_p, result) => {
+        const r = (result ?? {}) as Partial<Saida>;
+        const ou = (v: unknown) => (v === null || v === undefined ? '-' : String(v));
+        const ids = Array.isArray(r.idsErro) ? r.idsErro : [];
+        return [ou(r.rota), ou(r.p), ou(r.amostras), ou(r.picoInicio), ou(r.picoErros), ou(r.malformadas), ids.length ? ids.join(',') : '-'].join(' ');
+      },
+      main: {
+        javascript: String.raw`const fs = require('fs');
+
+@@FUNCAO@@
+
+// Lê o arquivo passado como argumento (ou a entrada padrão) e imprime uma linha por caso.
+const linhas = fs.readFileSync(process.argv[2] ?? 0, 'utf8').replace(/^﻿/, '').split(/\r?\n/);
+const ou = (v) => (v === null || v === undefined ? '-' : String(v));
+let pos = 0;
+const casos = Number(linhas[pos++]);
+const saida = [];
+for (let c = 0; c < casos; c++) {
+  const n = Number(linhas[pos++]);
+  const r = analisarLogs(linhas.slice(pos, pos + n));
+  pos += n;
+  saida.push([ou(r.rota), ou(r.p), r.amostras, ou(r.picoInicio), r.picoErros, r.malformadas, r.idsErro.length ? r.idsErro.join(',') : '-'].join(' '));
+}
+console.log(saida.join('\n'));
+`,
+        python: String.raw`import sys
+
+@@FUNCAO@@
+
+
+def main():
+    # Lê o arquivo passado como argumento (ou a entrada padrão) e imprime uma linha por caso.
+    if len(sys.argv) > 1:
+        with open(sys.argv[1], encoding="utf-8-sig", newline="") as f:
+            texto = f.read()
+    else:
+        sys.stdin.reconfigure(encoding="utf-8-sig")
+        texto = sys.stdin.read()
+    linhas = texto.replace("\r\n", "\n").split("\n")
+    ou = lambda v: "-" if v is None else str(v)
+    pos = 0
+    casos = int(linhas[pos])
+    pos += 1
+    for _ in range(casos):
+        n = int(linhas[pos])
+        r = analisar_logs(linhas[pos + 1:pos + 1 + n])
+        pos += 1 + n
+        ids = ",".join(r["idsErro"]) if r["idsErro"] else "-"
+        print(ou(r["rota"]), ou(r["p"]), r["amostras"], ou(r["picoInicio"]), r["picoErros"], r["malformadas"], ids)
+
+
+main()
+`,
+        java: String.raw`import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.regex.Pattern;
+
+public class Main {
+
+    record Relatorio(String rota, Integer p, int amostras, Long picoInicio, int picoErros, List<String> idsErro, int malformadas) {}
+
+    @@FUNCAO@@
+
+    static String ou(Object v) { return v == null ? "-" : v.toString(); }
+
+    // Lê o arquivo passado como argumento (ou a entrada padrão) e imprime uma linha por caso.
+    public static void main(String[] args) throws IOException {
+        InputStream fonte = args.length > 0 ? new FileInputStream(args[0]) : System.in;
+        BufferedReader in = new BufferedReader(new InputStreamReader(fonte, StandardCharsets.UTF_8));
+        StringBuilder saida = new StringBuilder();
+        int casos = Integer.parseInt(in.readLine().replace("﻿", "").trim());
+        for (int c = 0; c < casos; c++) {
+            int n = Integer.parseInt(in.readLine().trim());
+            List<String> linhas = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) linhas.add(in.readLine());
+            Relatorio r = analisarLogs(linhas);
+            String ids = r.idsErro().isEmpty() ? "-" : String.join(",", r.idsErro());
+            saida.append(String.join(" ", ou(r.rota()), ou(r.p()), ou(r.amostras()), ou(r.picoInicio()), ou(r.picoErros()), ou(r.malformadas()), ids)).append('\n');
+        }
+        System.out.print(saida);
+    }
+}
+`,
+        csharp: String.raw`using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+public record Relatorio(string? Rota, int? P, int Amostras, long? PicoInicio, int PicoErros, List<string> IdsErro, int Malformadas);
+
+public static class Program
+{
+    @@FUNCAO@@
+
+    static string Ou(object? v) => v == null ? "-" : v.ToString()!;
+
+    // Lê o arquivo passado como argumento (ou a entrada padrão) e imprime uma linha por caso.
+    public static void Main(string[] args)
+    {
+        string texto = args.Length > 0 ? File.ReadAllText(args[0], Encoding.UTF8) : Console.In.ReadToEnd();
+        string[] linhas = texto.TrimStart('﻿').Replace("\r\n", "\n").Split('\n');
+        int pos = 0;
+        int casos = int.Parse(linhas[pos++].Trim());
+        var saida = new StringBuilder();
+        for (int c = 0; c < casos; c++)
+        {
+            int n = int.Parse(linhas[pos++].Trim());
+            var r = AnalisarLogs(linhas.Skip(pos).Take(n).ToList());
+            pos += n;
+            string ids = r.IdsErro.Count == 0 ? "-" : string.Join(",", r.IdsErro);
+            saida.Append(string.Join(" ", Ou(r.Rota), Ou(r.P), Ou(r.Amostras), Ou(r.PicoInicio), Ou(r.PicoErros), Ou(r.Malformadas), ids)).Append('\n');
+        }
+        Console.Write(saida);
+    }
+}
+`,
+      },
+      complexity: () => ({
+        type: 'mcq',
+        prompt: 'O caso "grande" é um dia inteiro de logs: dezenas de milhares de linhas e milhares de rotas. No modo local o app não mede o tempo do seu computador: qual estratégia mantém esse caso rápido?',
+        options: [
+          'Agrupar numa passada só (um mapa rota → latências e outro janela → erros) e ordenar cada grupo: cerca de O(n log n) no total',
+          'Para cada rota, filtrar a lista inteira de linhas de novo: rotas × linhas comparações',
+          'Ordenar todas as linhas por horário e comparar cada linha com todas as outras',
+          'Reprocessar o arquivo inteiro a cada janela de tempo encontrada',
+        ],
+        answer: 0,
+        explanation: 'Com milhares de rotas e dezenas de milhares de linhas, refazer o filtro por rota multiplica rotas × linhas (dezenas de milhões de passos, ou mais). Agrupar com mapas numa passada custa O(n), e ordenar cada grupo soma O(n log n).',
+      }),
+    },
     tags: [
       { id: 'basico', hint: 'Logs comuns de poucas rotas, fora de ordem.' },
       { id: 'fora-de-ordem', hint: 'Logs em ordem inversa do tempo.' },
@@ -481,7 +651,8 @@ export const mission: AiMission = {
       return null;
     },
     solve: (p, args) => analisar(p, args[0] as string[]),
-    reference: [
+    reference: {
+      javascript: [
       'function analisarLogs(linhas) {',
       '  const inteiro = /^[0-9]+$/;',
       '  const porRota = new Map();',
@@ -527,6 +698,154 @@ export const mission: AiMission = {
       '  };',
       '}',
     ].join('\n'),
+      python: [
+        'import re',
+        '',
+        'INTEIRO = re.compile(r"[0-9]+")',
+        '',
+        '',
+        'def analisar_logs(linhas):',
+        '    por_rota = {}  # rota -> latências',
+        '    janelas = {}  # início da janela -> [erros, ids]',
+        '    malformadas = 0',
+        '    for bruta in linhas:',
+        '        linha = bruta.strip()',
+        '        if linha == "":',
+        '            continue',
+        '        c = linha.split("{sep}")',
+        '        valida = len(c) == 5 and all(INTEIRO.fullmatch(c[k]) for k in (0, 2, 3)) and c[1] != "" and c[4] != ""',
+        '        if not valida or not 100 <= int(c[2]) <= 599:',
+        '            malformadas += 1',
+        '            continue',
+        '        por_rota.setdefault(c[1], []).append(int(c[3]))',
+        '        if int(c[2]) >= 500:',
+        '            inicio = int(c[0]) // {janelaMs} * {janelaMs}',
+        '            janela = janelas.setdefault(inicio, [0, set()])',
+        '            janela[0] += 1',
+        '            janela[1].add(c[4])',
+        '    pior = None  # (rota, p, amostras)',
+        '    for rota, v in por_rota.items():',
+        '        if len(v) < {minAmostras}:',
+        '            continue',
+        '        v.sort()',
+        '        valor = v[({pct} * len(v) + 99) // 100 - 1]  # posição ceil(pct × n ÷ 100), contando de 1',
+        '        if pior is None or valor > pior[1] or (valor == pior[1] and rota < pior[0]):',
+        '            pior = (rota, valor, len(v))',
+        '    pico = None  # (inicio, erros, ids)',
+        '    for inicio, (erros, ids) in janelas.items():',
+        '        if pico is None or erros > pico[1] or (erros == pico[1] and inicio < pico[0]):',
+        '            pico = (inicio, erros, ids)',
+        '    return {',
+        '        "rota": pior[0] if pior else None,',
+        '        "p": pior[1] if pior else None,',
+        '        "amostras": pior[2] if pior else 0,',
+        '        "picoInicio": pico[0] if pico else None,',
+        '        "picoErros": pico[1] if pico else 0,',
+        '        "idsErro": sorted(pico[2]) if pico else [],',
+        '        "malformadas": malformadas,',
+        '    }',
+      ].join('\n'),
+      java: [
+        'static Relatorio analisarLogs(List<String> linhas) {',
+        '    Map<String, List<Integer>> porRota = new HashMap<>();',
+        '    Map<Long, Integer> errosPorJanela = new HashMap<>();',
+        '    Map<Long, Set<String>> idsPorJanela = new HashMap<>();',
+        '    int malformadas = 0;',
+        '    for (String bruta : linhas) {',
+        '        String linha = bruta.strip();',
+        '        if (linha.isEmpty()) continue;',
+        '        String[] c = linha.split(Pattern.quote("{sep}"), -1); // -1: mantém campos vazios no fim',
+        '        boolean valida = c.length == 5 && c[0].matches("[0-9]+") && c[2].matches("[0-9]+") && c[3].matches("[0-9]+") && !c[1].isEmpty() && !c[4].isEmpty();',
+        '        if (!valida || Long.parseLong(c[2]) < 100 || Long.parseLong(c[2]) > 599) { malformadas++; continue; }',
+        '        porRota.computeIfAbsent(c[1], k -> new ArrayList<>()).add(Integer.parseInt(c[3]));',
+        '        if (Long.parseLong(c[2]) >= 500) {',
+        '            long inicio = Long.parseLong(c[0]) / {janelaMs} * {janelaMs};',
+        '            errosPorJanela.merge(inicio, 1, Integer::sum);',
+        '            idsPorJanela.computeIfAbsent(inicio, k -> new HashSet<>()).add(c[4]);',
+        '        }',
+        '    }',
+        '    String piorRota = null;',
+        '    Integer piorP = null;',
+        '    int amostras = 0;',
+        '    for (Map.Entry<String, List<Integer>> e : porRota.entrySet()) {',
+        '        List<Integer> v = e.getValue();',
+        '        if (v.size() < {minAmostras}) continue;',
+        '        Collections.sort(v);',
+        '        int valor = v.get(({pct} * v.size() + 99) / 100 - 1); // posição ceil(pct × n ÷ 100), contando de 1',
+        '        if (piorP == null || valor > piorP || (valor == piorP && e.getKey().compareTo(piorRota) < 0)) {',
+        '            piorRota = e.getKey();',
+        '            piorP = valor;',
+        '            amostras = v.size();',
+        '        }',
+        '    }',
+        '    Long picoInicio = null;',
+        '    int picoErros = 0;',
+        '    for (Map.Entry<Long, Integer> e : errosPorJanela.entrySet()) {',
+        '        if (picoInicio == null || e.getValue() > picoErros || (e.getValue() == picoErros && e.getKey() < picoInicio)) {',
+        '            picoInicio = e.getKey();',
+        '            picoErros = e.getValue();',
+        '        }',
+        '    }',
+        '    List<String> ids = picoInicio == null ? new ArrayList<>() : new ArrayList<>(idsPorJanela.get(picoInicio));',
+        '    Collections.sort(ids);',
+        '    return new Relatorio(piorRota, piorP, amostras, picoInicio, picoErros, ids, malformadas);',
+        '}',
+      ].join('\n'),
+      csharp: [
+        'static Relatorio AnalisarLogs(List<string> linhas)',
+        '{',
+        '    var porRota = new Dictionary<string, List<int>>();',
+        '    var errosPorJanela = new Dictionary<long, int>();',
+        '    var idsPorJanela = new Dictionary<long, HashSet<string>>();',
+        '    int malformadas = 0;',
+        "    static bool Inteiro(string s) => s.Length > 0 && s.All(ch => ch >= '0' && ch <= '9');",
+        '    foreach (var bruta in linhas)',
+        '    {',
+        '        string linha = bruta.Trim();',
+        '        if (linha == "") continue;',
+        '        string[] c = linha.Split("{sep}");',
+        '        bool valida = c.Length == 5 && Inteiro(c[0]) && Inteiro(c[2]) && Inteiro(c[3]) && c[1] != "" && c[4] != "";',
+        '        if (!valida || long.Parse(c[2]) < 100 || long.Parse(c[2]) > 599) { malformadas++; continue; }',
+        '        if (!porRota.TryGetValue(c[1], out var lats)) porRota[c[1]] = lats = new List<int>();',
+        '        lats.Add(int.Parse(c[3]));',
+        '        if (long.Parse(c[2]) >= 500)',
+        '        {',
+        '            long inicio = long.Parse(c[0]) / {janelaMs} * {janelaMs};',
+        '            errosPorJanela[inicio] = errosPorJanela.GetValueOrDefault(inicio) + 1;',
+        '            if (!idsPorJanela.TryGetValue(inicio, out var ids)) idsPorJanela[inicio] = ids = new HashSet<string>();',
+        '            ids.Add(c[4]);',
+        '        }',
+        '    }',
+        '    string? piorRota = null;',
+        '    int? piorP = null;',
+        '    int amostras = 0;',
+        '    foreach (var (rota, v) in porRota)',
+        '    {',
+        '        if (v.Count < {minAmostras}) continue;',
+        '        v.Sort();',
+        '        int valor = v[({pct} * v.Count + 99) / 100 - 1]; // posição ceil(pct × n ÷ 100), contando de 1',
+        '        if (piorP == null || valor > piorP || (valor == piorP && string.CompareOrdinal(rota, piorRota) < 0))',
+        '        {',
+        '            piorRota = rota;',
+        '            piorP = valor;',
+        '            amostras = v.Count;',
+        '        }',
+        '    }',
+        '    long? picoInicio = null;',
+        '    int picoErros = 0;',
+        '    foreach (var (inicio, erros) in errosPorJanela)',
+        '    {',
+        '        if (picoInicio == null || erros > picoErros || (erros == picoErros && inicio < picoInicio))',
+        '        {',
+        '            picoInicio = inicio;',
+        '            picoErros = erros;',
+        '        }',
+        '    }',
+        '    var idsErro = picoInicio == null ? new List<string>() : idsPorJanela[picoInicio.Value].OrderBy(x => x, StringComparer.Ordinal).ToList();',
+        '    return new Relatorio(piorRota, piorP, amostras, picoInicio, picoErros, idsErro, malformadas);',
+        '}',
+      ].join('\n'),
+    },
     // Correta, mas refaz o filtro da lista inteira para cada rota (rotas × linhas): estoura no dia inteiro.
     slowReference: [
       'function analisarLogs(linhas) {',

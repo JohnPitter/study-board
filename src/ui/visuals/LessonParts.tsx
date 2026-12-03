@@ -1,6 +1,8 @@
 import { Check, SquareCode, Minus, Plus, RefreshCw, Dot } from 'lucide-react';
 import type { CodeVisual, Lesson } from '../../content/types';
-import { highlightLine, splitLines } from '../highlight';
+import { codeFor, highlightLang, isCodeLang, resolve, shownLangLabel } from '../../lib/langs';
+import { useLang } from '../../lib/progress';
+import { FallbackTag, highlightLine, splitLines } from '../highlight';
 import { renderInline } from '../RichText';
 import { stageChanges, visualAt } from './stageInfo';
 
@@ -93,17 +95,26 @@ export function PseudoCard({ lesson, idx }: { lesson: Lesson; idx: number }) {
     if (v?.type === 'code') code = v;
   }
   if (!code) return null;
-  const lines = splitLines(code.code);
-  const hl = new Set(code.highlight ?? []);
+  return <LastCodeCard code={code} />;
+}
+
+function LastCodeCard({ code }: { code: CodeVisual }) {
+  const want = useLang();
+  const shown = codeFor(code, want, 'pseudo');
+  if (!shown) return null;
+  const lines = splitLines(shown.code);
+  const hl = new Set(resolve(code.highlight ?? [], isCodeLang(shown.lang) ? shown.lang : want));
+  const name = shownLangLabel(shown.lang);
   return (
     <section className="card aux-card pseudo-card">
-      <span className="label"><SquareCode aria-hidden="true" /> Pseudocódigo</span>
-      <pre className="code-block pseudo-code" tabIndex={0} aria-label="Pseudocódigo">
+      <span className="label"><SquareCode aria-hidden="true" /> {name === 'pseudocódigo' ? 'Pseudocódigo' : `Código · ${name}`}</span>
+      {shown.fallback && <FallbackTag want={want} from={shown.lang} />}
+      <pre className="code-block pseudo-code" tabIndex={0} aria-label={`Código em ${name}`}>
         <code>
           {lines.map((l, i) => (
             <span key={i} className={`code-line${hl.has(i + 1) ? ' is-hl' : ''}`}>
               <span className="ln" aria-hidden="true">{i + 1}</span>
-              <span className="src">{highlightLine(l, code!.lang ?? 'pseudo')}{l === '' ? ' ' : null}</span>
+              <span className="src">{highlightLine(l, highlightLang(shown.lang))}{l === '' ? ' ' : null}</span>
             </span>
           ))}
         </code>

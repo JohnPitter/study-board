@@ -59,6 +59,11 @@ export const mission: AiMission = {
         sobraModo,
         sobraTexto: sobraModo === 'primeiros' ? 'os primeiros' : 'os últimos',
         sobraOrdem: sobraModo === 'primeiros' ? 'pagantes' : 'pagantes.slice().reverse()',
+        // Referências em Python/Java/C#: arredondamento em aritmética inteira e quem leva a sobra.
+        arredSoma: arredModo === 'proximo' ? 50 : 99,
+        sobraCondPy: sobraModo === 'primeiros' ? 'i < sobra' : 'i >= len(pagantes) - sobra',
+        sobraCondJava: sobraModo === 'primeiros' ? 'i < sobra' : 'i >= pagantes.size() - sobra',
+        sobraCondCs: sobraModo === 'primeiros' ? 'i < sobra' : 'i >= pagantes.Count - sobra',
         couvert: rng.pick([800, 1000, 1200, 1500]),
       };
       // Exemplo do planejamento: consumo acima do mínimo, com taxa fracionada.
@@ -88,14 +93,14 @@ export const mission: AiMission = {
   },
 
   brief: [
-    'Sexta à noite, a turma saiu para comemorar um aniversário e a conta chegou. Escreva a função `racharConta(pessoas, totalCentavos, aniversariante)`, que diz quanto cada pessoa paga, em **centavos inteiros**.',
-    '**Entradas:** `pessoas` é uma lista de nomes, sem repetição (pode estar vazia); `totalCentavos` é o consumo da mesa, um inteiro ≥ 0; `aniversariante` é um nome ou `null`.',
+    'Sexta à noite, a turma saiu para comemorar um aniversário e a conta chegou. Escreva a função `{{js=racharConta(pessoas, totalCentavos, aniversariante) | py=rachar_conta(pessoas, total_centavos, aniversariante) | java=racharConta(pessoas, totalCentavos, aniversariante) | cs=RacharConta(pessoas, totalCentavos, aniversariante)}}`, que diz quanto cada pessoa paga, em **centavos inteiros**.',
+    '**Entradas:** `pessoas` é uma lista de nomes, sem repetição (pode estar vazia); `{{js=totalCentavos | py=total_centavos | java=totalCentavos | cs=totalCentavos}}` é o consumo da mesa, um inteiro ≥ 0; `aniversariante` é um nome ou `{{js=null | py=None | java=null | cs=null}}`.',
     '**Regra 1 — taxa de serviço:** se o consumo for de pelo menos {minTaxaReais} ({minTaxa} centavos), soma-se {taxa}% de taxa de serviço, arredondada {arredTexto}. Abaixo disso, não há taxa.',
     '**Regra 2 — aniversariante:** quem faz aniversário não paga (fica com 0). Se o nome não estiver na lista, ignore. Se ele for a única pessoa da mesa, paga a conta inteira.',
     '**Regra 3 — centavos que sobram:** o total (consumo + taxa) é dividido igualmente entre os pagantes, em centavos inteiros. Se não der exato, {sobraTexto} pagantes, na ordem da lista, pagam 1 centavo a mais cada um, até a soma bater com o total.',
-    '**Saída:** um objeto `{ nome: centavos }` com **todas** as pessoas da lista (o aniversariante com 0). A soma dos valores é sempre igual ao total com taxa. Lista vazia devolve `{}`.',
+    '**Saída:** {{js=um objeto `{ nome: centavos }` | py=um dicionário `{nome: centavos}` | java=um `Map<String, Integer>` (nome → centavos) | cs=um `Dictionary<string, int>` (nome → centavos)}} com **todas** as pessoas da lista (o aniversariante com 0). A soma dos valores é sempre igual ao total com taxa. Lista vazia devolve {{js=`{}` | py=`{}` | java=um mapa vazio | cs=um dicionário vazio}}.',
   ],
-  deliverable: 'O código JavaScript da função `racharConta`, que o app roda contra testes ocultos (inclusive casos de borda).',
+  deliverable: 'O código {{js=JavaScript da função `racharConta` | py=Python da função `rachar_conta` | java=Java do método `racharConta` | cs=C# do método `RacharConta`}}, que o app roda contra testes ocultos (inclusive casos de borda).',
 
   plan: {
     intro: 'Antes de abrir a IA, decida o que você vai pedir: unidade, exemplos calculados à mão, casos de borda e a ordem dos passos. Estas respostas viram o seu critério de aceite.',
@@ -110,7 +115,7 @@ export const mission: AiMission = {
           prompt: 'Por que fazer as contas em **centavos inteiros**, e não em reais com casas decimais?',
           options: [
             'Porque números com fração (ponto flutuante) acumulam erros, como 0,1 + 0,2 = 0,30000000000000004; inteiros somam exato',
-            'Porque o JavaScript não aceita números com casas decimais',
+            'Porque o {{js=JavaScript | py=Python | java=Java | cs=C#}} não aceita números com casas decimais',
             'Porque centavos ocupam menos memória que reais',
             'Porque a taxa de serviço só pode ser cobrada em centavos',
           ],
@@ -168,10 +173,10 @@ export const mission: AiMission = {
 
   prompt: {
     intro: 'Agora a IA entra. Escreva o pedido que você vai mandar para ela. O ideal é **conversar**: peça que ela pergunte o que faltar, proponha testes e explique o código, em vez de só entregar a resposta. O app confere se o seu pedido traz os números da sua semente e os critérios que você definiu no planejamento.',
-    placeholder: 'Ex.: Quero escrever em JavaScript a função racharConta(pessoas, totalCentavos, aniversariante)… As regras são: … Casos de borda: … Antes do código, me faça perguntas se algo estiver ambíguo e proponha 5 testes…',
+    placeholder: 'Ex.: Quero escrever em {{js=JavaScript a função racharConta(pessoas, totalCentavos, aniversariante) | py=Python a função rachar_conta(pessoas, total_centavos, aniversariante) | java=Java o método racharConta(pessoas, totalCentavos, aniversariante) | cs=C# o método RacharConta(pessoas, totalCentavos, aniversariante)}}… As regras são: … Casos de borda: … Antes do código, me faça perguntas se algo estiver ambíguo e proponha 5 testes…',
     minChars: 220,
     checks: [
-      { label: 'Cita o nome da função (racharConta)', anyOf: ['racharConta'] },
+      { label: 'Cita o nome da função ({{js=racharConta | py=rachar_conta | java=racharConta | cs=RacharConta}})', anyOf: ['{{js=racharConta | py=rachar_conta | java=racharConta | cs=RacharConta}}'] },
       { label: 'Cita a taxa de serviço ({taxa}%)', anyOf: ['{taxa}%', '{taxa} por cento'] },
       { label: 'Cita o mínimo para cobrar a taxa ({minTaxaReais})', anyOf: ['{minTaxa}', 'R$ {minTaxaReaisInt}', '{minTaxaReaisInt} reais'] },
       { label: 'Diz como arredondar a taxa ({arredChave})', anyOf: ['{arredChave}', 'Math.{arredFn}'] },
@@ -190,16 +195,173 @@ export const mission: AiMission = {
 
   result: {
     kind: 'code',
-    functionName: 'racharConta',
-    signature: 'racharConta(pessoas, totalCentavos, aniversariante)',
-    starter: [
-      '// Cole aqui o código final, em JavaScript puro.',
-      'function racharConta(pessoas, totalCentavos, aniversariante) {',
-      '  const resultado = {};',
-      '  // ...',
-      '  return resultado;',
-      '}',
-    ].join('\n'),
+    functionName: { javascript: 'racharConta', python: 'rachar_conta', java: 'racharConta', csharp: 'RacharConta' },
+    signature: {
+      javascript: 'racharConta(pessoas, totalCentavos, aniversariante)',
+      python: 'rachar_conta(pessoas: list[str], total_centavos: int, aniversariante: str | None) -> dict[str, int]',
+      java: 'static Map<String, Integer> racharConta(List<String> pessoas, int totalCentavos, String aniversariante)',
+      csharp: 'static Dictionary<string, int> RacharConta(List<string> pessoas, int totalCentavos, string? aniversariante)',
+    },
+    starter: {
+      javascript: [
+        '// Cole aqui o código final, em JavaScript puro.',
+        'function racharConta(pessoas, totalCentavos, aniversariante) {',
+        '  const resultado = {};',
+        '  // ...',
+        '  return resultado;',
+        '}',
+      ].join('\n'),
+      python: [
+        '# Cole aqui o código final, em Python.',
+        'def rachar_conta(pessoas, total_centavos, aniversariante):',
+        '    resultado = {}',
+        '    # ...',
+        '    return resultado',
+      ].join('\n'),
+      java: [
+        '// Cole aqui o método final, em Java (java.util.* já está importado).',
+        'static Map<String, Integer> racharConta(List<String> pessoas, int totalCentavos, String aniversariante) {',
+        '    Map<String, Integer> resultado = new LinkedHashMap<>();',
+        '    // ...',
+        '    return resultado;',
+        '}',
+      ].join('\n'),
+      csharp: [
+        '// Cole aqui o método final, em C# (System.Linq e System.Collections.Generic já estão importados).',
+        'static Dictionary<string, int> RacharConta(List<string> pessoas, int totalCentavos, string? aniversariante)',
+        '{',
+        '    var resultado = new Dictionary<string, int>();',
+        '    // ...',
+        '    return resultado;',
+        '}',
+      ].join('\n'),
+    },
+    local: {
+      input: [
+        'uma linha `n totalCentavos` (quantas pessoas e o consumo);',
+        'uma linha com o aniversariante, ou `-` se não houver;',
+        '`n` linhas, cada uma com um nome (pode ter espaço e acento), na ordem da lista.',
+      ],
+      output: ['quanto cada pessoa paga, em centavos, na ordem da lista, separados por espaço (ex.: `1234 1233 0`); mesa vazia: `-`.'],
+      encodeCase: (_p, args) => {
+        const [pessoas, total, aniv] = args as [string[], number, string | null];
+        return [`${pessoas.length} ${total}`, aniv ?? '-', ...pessoas];
+      },
+      encodeResult: (_p, result, args) => {
+        const pessoas = args[0] as string[];
+        const r = (result ?? {}) as Record<string, number>;
+        return pessoas.length === 0 ? '-' : pessoas.map((n) => r[n]).join(' ');
+      },
+      main: {
+        javascript: String.raw`const fs = require('fs');
+
+@@FUNCAO@@
+
+// Lê o arquivo passado como argumento (ou a entrada padrão) e imprime uma linha por caso.
+const linhas = fs.readFileSync(process.argv[2] ?? 0, 'utf8').replace(/^﻿/, '').split(/\r?\n/);
+let pos = 0;
+const casos = Number(linhas[pos++]);
+const saida = [];
+for (let c = 0; c < casos; c++) {
+  const [n, total] = linhas[pos++].trim().split(/\s+/).map(Number);
+  const aniv = linhas[pos++];
+  const pessoas = linhas.slice(pos, pos + n);
+  pos += n;
+  const resultado = racharConta(pessoas, total, aniv === '-' ? null : aniv);
+  saida.push(n === 0 ? '-' : pessoas.map((p) => resultado[p]).join(' '));
+}
+console.log(saida.join('\n'));
+`,
+        python: String.raw`import sys
+
+@@FUNCAO@@
+
+
+def main():
+    # Lê o arquivo passado como argumento (ou a entrada padrão) e imprime uma linha por caso.
+    if len(sys.argv) > 1:
+        with open(sys.argv[1], encoding="utf-8-sig") as f:
+            texto = f.read()
+    else:
+        sys.stdin.reconfigure(encoding="utf-8-sig")
+        texto = sys.stdin.read()
+    linhas = iter(texto.splitlines())
+    casos = int(next(linhas))
+    for _ in range(casos):
+        n, total = map(int, next(linhas).split())
+        aniv = next(linhas)
+        pessoas = [next(linhas) for _ in range(n)]
+        resultado = rachar_conta(pessoas, total, None if aniv == "-" else aniv)
+        print(" ".join(str(resultado[p]) for p in pessoas) if pessoas else "-")
+
+
+main()
+`,
+        java: String.raw`import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+
+public class Main {
+
+    @@FUNCAO@@
+
+    // Lê o arquivo passado como argumento (ou a entrada padrão) e imprime uma linha por caso.
+    public static void main(String[] args) throws IOException {
+        InputStream fonte = args.length > 0 ? new FileInputStream(args[0]) : System.in;
+        BufferedReader in = new BufferedReader(new InputStreamReader(fonte, StandardCharsets.UTF_8));
+        StringBuilder saida = new StringBuilder();
+        int casos = Integer.parseInt(in.readLine().replace("﻿", "").trim());
+        for (int c = 0; c < casos; c++) {
+            String[] cab = in.readLine().trim().split("\\s+");
+            int n = Integer.parseInt(cab[0]);
+            int total = Integer.parseInt(cab[1]);
+            String aniv = in.readLine();
+            List<String> pessoas = new ArrayList<>();
+            for (int i = 0; i < n; i++) pessoas.add(in.readLine());
+            Map<String, Integer> resultado = racharConta(pessoas, total, aniv.equals("-") ? null : aniv);
+            StringJoiner linha = new StringJoiner(" ");
+            for (String p : pessoas) linha.add(String.valueOf(resultado.get(p)));
+            saida.append(n == 0 ? "-" : linha.toString()).append('\n');
+        }
+        System.out.print(saida);
+    }
+}
+`,
+        csharp: String.raw`using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+public static class Program
+{
+    @@FUNCAO@@
+
+    // Lê o arquivo passado como argumento (ou a entrada padrão) e imprime uma linha por caso.
+    public static void Main(string[] args)
+    {
+        string texto = args.Length > 0 ? File.ReadAllText(args[0], Encoding.UTF8) : Console.In.ReadToEnd();
+        string[] linhas = texto.TrimStart('﻿').Replace("\r", "").Split('\n');
+        int pos = 0;
+        int casos = int.Parse(linhas[pos++].Trim());
+        var saida = new StringBuilder();
+        for (int c = 0; c < casos; c++)
+        {
+            string[] cab = linhas[pos++].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            int n = int.Parse(cab[0]);
+            int total = int.Parse(cab[1]);
+            string aniv = linhas[pos++];
+            var pessoas = new List<string>();
+            for (int i = 0; i < n; i++) pessoas.Add(linhas[pos++]);
+            var resultado = RacharConta(pessoas, total, aniv == "-" ? null : aniv);
+            saida.Append(n == 0 ? "-" : string.Join(" ", pessoas.Select(p => resultado[p]))).Append('\n');
+        }
+        Console.Write(saida);
+    }
+}
+`,
+      },
+    },
     tags: [
       { id: 'exata', hint: 'Divisão exata, sem sobra: confira a taxa e a soma.' },
       { id: 'sobra', hint: 'Divisão que não dá exato: quem paga o centavo a mais, e em que ordem?' },
@@ -274,23 +436,78 @@ export const mission: AiMission = {
       return null;
     },
     solve: (p, args) => rachar(p, args[0] as string[], args[1] as number, args[2] as string | null),
-    reference: [
-      'function racharConta(pessoas, totalCentavos, aniversariante) {',
-      '  const resultado = {};',
-      '  if (pessoas.length === 0) return resultado;',
-      '  let taxa = 0;',
-      '  if (totalCentavos >= {minTaxa}) taxa = Math.{arredFn}(totalCentavos * {taxa} / 100);',
-      '  const total = totalCentavos + taxa;',
-      '  let pagantes = pessoas.filter((p) => p !== aniversariante);',
-      '  if (pagantes.length === 0) pagantes = pessoas.slice();',
-      '  const base = Math.floor(total / pagantes.length);',
-      '  const sobra = total % pagantes.length;',
-      '  const ordem = {sobraOrdem};',
-      '  for (const p of pessoas) resultado[p] = 0;',
-      '  ordem.forEach((p, i) => { resultado[p] = base + (i < sobra ? 1 : 0); });',
-      '  return resultado;',
-      '}',
-    ].join('\n'),
+    reference: {
+      javascript: [
+        'function racharConta(pessoas, totalCentavos, aniversariante) {',
+        '  const resultado = {};',
+        '  if (pessoas.length === 0) return resultado;',
+        '  let taxa = 0;',
+        '  if (totalCentavos >= {minTaxa}) taxa = Math.{arredFn}(totalCentavos * {taxa} / 100);',
+        '  const total = totalCentavos + taxa;',
+        '  let pagantes = pessoas.filter((p) => p !== aniversariante);',
+        '  if (pagantes.length === 0) pagantes = pessoas.slice();',
+        '  const base = Math.floor(total / pagantes.length);',
+        '  const sobra = total % pagantes.length;',
+        '  const ordem = {sobraOrdem};',
+        '  for (const p of pessoas) resultado[p] = 0;',
+        '  ordem.forEach((p, i) => { resultado[p] = base + (i < sobra ? 1 : 0); });',
+        '  return resultado;',
+        '}',
+      ].join('\n'),
+      python: [
+        'def rachar_conta(pessoas, total_centavos, aniversariante):',
+        '    resultado = {}',
+        '    if not pessoas:',
+        '        return resultado',
+        '    taxa = 0',
+        '    if total_centavos >= {minTaxa}:',
+        '        taxa = (total_centavos * {taxa} + {arredSoma}) // 100  # arredonda {arredChave}',
+        '    total = total_centavos + taxa',
+        '    pagantes = [p for p in pessoas if p != aniversariante]',
+        '    if not pagantes:',
+        '        pagantes = list(pessoas)',
+        '    base, sobra = divmod(total, len(pagantes))',
+        '    for p in pessoas:',
+        '        resultado[p] = 0',
+        '    for i, p in enumerate(pagantes):',
+        '        resultado[p] = base + (1 if {sobraCondPy} else 0)',
+        '    return resultado',
+      ].join('\n'),
+      java: [
+        'static Map<String, Integer> racharConta(List<String> pessoas, int totalCentavos, String aniversariante) {',
+        '    Map<String, Integer> resultado = new LinkedHashMap<>();',
+        '    if (pessoas.isEmpty()) return resultado;',
+        '    int taxa = 0;',
+        '    if (totalCentavos >= {minTaxa}) taxa = (totalCentavos * {taxa} + {arredSoma}) / 100; // arredonda {arredChave}',
+        '    int total = totalCentavos + taxa;',
+        '    List<String> pagantes = new ArrayList<>();',
+        '    for (String p : pessoas) if (!p.equals(aniversariante)) pagantes.add(p);',
+        '    if (pagantes.isEmpty()) pagantes = new ArrayList<>(pessoas);',
+        '    int base = total / pagantes.size();',
+        '    int sobra = total % pagantes.size();',
+        '    for (String p : pessoas) resultado.put(p, 0);',
+        '    for (int i = 0; i < pagantes.size(); i++) resultado.put(pagantes.get(i), base + ({sobraCondJava} ? 1 : 0));',
+        '    return resultado;',
+        '}',
+      ].join('\n'),
+      csharp: [
+        'static Dictionary<string, int> RacharConta(List<string> pessoas, int totalCentavos, string? aniversariante)',
+        '{',
+        '    var resultado = new Dictionary<string, int>();',
+        '    if (pessoas.Count == 0) return resultado;',
+        '    int taxa = 0;',
+        '    if (totalCentavos >= {minTaxa}) taxa = (totalCentavos * {taxa} + {arredSoma}) / 100; // arredonda {arredChave}',
+        '    int total = totalCentavos + taxa;',
+        '    var pagantes = pessoas.Where(p => p != aniversariante).ToList();',
+        '    if (pagantes.Count == 0) pagantes = new List<string>(pessoas);',
+        '    int parte = total / pagantes.Count;',
+        '    int sobra = total % pagantes.Count;',
+        '    foreach (var p in pessoas) resultado[p] = 0;',
+        '    for (int i = 0; i < pagantes.Count; i++) resultado[pagantes[i]] = parte + ({sobraCondCs} ? 1 : 0);',
+        '    return resultado;',
+        '}',
+      ].join('\n'),
+    },
     timeoutMs: 2000,
   },
 

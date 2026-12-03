@@ -13,6 +13,7 @@ import {
   disciplineTotals, isLessonUnlocked, phaseLessonsDone, phaseState, type PhaseState,
 } from '../lib/unlock';
 import { getIcon } from './icons';
+import { LangSelect } from './LangPicker';
 
 /* ------------------------------------------------------------------ */
 /* Contexto de UI (menu / busca abertos)                               */
@@ -142,6 +143,7 @@ export function TopBar({ route, theme }: { route: Route; theme: Theme }) {
           <span className="grow">Buscar lição…</span>
           <span className="kbd">Ctrl K</span>
         </button>
+        <LangSelect />
         <button
           type="button"
           className="icon-btn"

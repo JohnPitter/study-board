@@ -78,7 +78,8 @@ Todos são renderizados em `#/dev/galeria` (amostras em `src/dev/samples.ts`). O
 
 { type: 'code', lang: 'pseudo', code: 'x ← 1\nescreva x', highlight: [2],
   vars: [{ name: 'x', value: '1', changed: true }], output: ['1'], note: 'opcional' }
-// lang: pseudo | js | ts | python | sql | text. Até ~18 linhas e ~45 colunas (com memória ao lado).
+// lang: pseudo | js | ts | python | sql | text (só para `code` em texto puro). Até ~18 linhas e ~45 colunas (com memória ao lado).
+// Código de programação: `code`, `highlight`, `vars`, `output` e `note` por linguagem (ver "Código em 4 linguagens").
 
 { type: 'array', cells: [{ value: 3, state: 'done' }, { value: 8, state: 'active' }], pointers: [{ index: 1, label: 'i' }],
   caption: '…', rows: [{ label: 'depois', cells: [{ value: 3 }] }] }
@@ -158,8 +159,9 @@ desconhecido = ícone genérico + aviso no validador (não edite `icons.ts` em p
 { type: 'numeric', prompt: '…', answer: 12.5, tolerancePercent: 0, unit: 'R$', explanation: '…' } // aceita "12,5"
 { type: 'bugline', prompt: '…', code: 'a ← 1\nb ← a / 0', answer: 2, explanation: '…' }        // linha 1-based
 ```
-`mcq` e `multi` aceitam `code?` opcional (exibido acima das opções). O `code` das questões é sempre colorido como
-pseudocódigo (não há campo `lang` em questões). Em `numeric`, "1.200" é lido como mil e duzentos (milhar pt-BR) e
+`mcq` e `multi` aceitam `code?` opcional (exibido acima das opções). O `code` das questões pode ser texto puro (a
+linguagem é deduzida pelo conteúdo: pseudocódigo, JS, SQL…) ou **por linguagem** (`{ javascript, python, java, csharp }`,
+ver "Código em 4 linguagens"); o cabeçalho do bloco mostra a linguagem. Em `numeric`, "1.200" é lido como mil e duzentos (milhar pt-BR) e
 "1,5"/"1.5" como decimal: evite respostas com exatamente 3 casas decimais. `chart` de barras: use `categories` + `values`.
 
 ## Questões de produção: `aberta` e `cenario`
@@ -238,6 +240,108 @@ Dicas de escrita:
 - Caminhos podem convergir (duas opções com o mesmo `next`), mas cada nó precisa fazer sentido vindo de qualquer
   caminho que chega nele. Visuais (`metrics`, `logs`) evoluindo entre nós contam a história.
 - Escolha `passPoints` entre ~60% e ~75% da melhor pontuação.
+
+## Código em 4 linguagens
+
+O aluno escolhe **JavaScript, Python, Java ou C#** (no primeiro acesso e no seletor do topo). Todo código de
+programação e todo texto que cita código precisam existir nas 4. O **pseudocódigo** (`lang: 'pseudo'`), SQL e texto
+neutro não se traduzem. Enquanto falta tradução, o app mostra a versão em JavaScript com o selo "exemplo em
+JavaScript", e o `npm run validate` conta o que falta por trilha/fase.
+
+### O contrato
+
+- **`PerLang<T>`** (em `src/content/types.ts`): o valor puro (vale para todas) **ou** `{ javascript, python, java, csharp }`.
+  `javascript` é **obrigatória** no objeto (é o fallback). Valor puro em campo de código = JavaScript legado.
+- Campos por linguagem:
+  - visual `code`: `code`, `highlight`, `vars`, `output`, `note`;
+  - questões: `code` de `mcq`/`multi`/`output`/`bugline`, `answer`/`accept` de `output`, `answer` (linha) de `bugline`;
+  - missões: `functionName`, `signature`, `starter`, `reference`, `local.main`, `aiAnswer.lines` e `errors[].line`.
+- **Marcador inline** em qualquer texto (prosa, callout, opção, explicação, enunciado de missão):
+  `{{js=`console.log` | py=`print` | java=`System.out.println` | cs=`Console.WriteLine`}}`.
+  Chaves: `js`/`py`/`java`/`cs` (ou os nomes longos). Separe as partes com ` | ` (espaço, barra, espaço).
+  `js` é obrigatória e o corpo não pode conter `}}`. **Não use** em títulos e resumos de trilha/fase/lição (vão para o
+  manifesto). O texto fora do marcador vale para todas.
+- Quando a diferença é uma frase inteira, ponha a frase inteira no marcador, para cada versão soar natural.
+- Na mesma questão, as versões precisam ensinar **a mesma coisa**: mesma pegadinha, mesmo número de linhas quando o
+  `highlight`/`bugline` aponta linhas (senão use `highlight`/`answer` por linguagem).
+- Exemplo completo: `pensamento-f1` (lições 3–7 e desafio) e as amostras divergentes em `src/dev/samples.ts`.
+
+### Escreva idiomático, não "JS com outra sintaxe"
+
+| | Python | Java | C# |
+| --- | --- | --- | --- |
+| nomes | `snake_case` (`total_centavos`) | `camelCase` | `camelCase`; métodos `PascalCase` |
+| saída | `print(f"{x}")` | `System.out.println(x)` | `Console.WriteLine($"{x}")` |
+| listas / mapas | `list`, `dict` | `List<T>`, `Map<K,V>` (`java.util`) | `List<T>`, `Dictionary<K,V>` |
+| nulo | `None` | `null` | `null` (`int?`) |
+| booleano impresso | `True`/`False` | `true`/`false` | `True`/`False` |
+
+Diferenças que mudam a resposta (confira à mão e no `verify-langs`):
+
+- **Divisão inteira**: `7 / 2` é `3.5` em JS/Python, mas `3` em Java/C# com `int`. Use `double` quando o ensino for a média.
+- **Formato de número**: `print(3.0)` → `3.0`; `console.log(3.0)` → `3`. C# usa a cultura da máquina: o app considera a
+  invariante (`3.5`, nunca `3,5`).
+- **Igualdade de texto**: em Java, `a.equals(b)` (`==` compara referência). Em C#, `==` compara o conteúdo.
+- **Arredondamento**: `round()` do Python arredonda metade para o par (`round(2.5)` = 2). Prefira conta inteira (centavos).
+- **Índices e tamanho**: `len(x)` / `x.size()` / `x.Count` / `x.Length` (array e string em C#).
+- Respostas de `output` comparam sem diferenciar maiúsculas no app, mas o `verify-langs` compara **exato**: escreva
+  `answer` como a linguagem imprime.
+
+### Trechos de Java e C#
+
+O app mostra só o essencial. Não escreva `class Main`/`static void Main` em trechos curtos.
+
+- **Java**: comandos soltos viram o corpo do `main`; métodos, `record`s e classes **na coluna 0** viram membros;
+  `import` sobe para o topo (`java.util.*` já vem).
+- **C#**: comandos soltos e funções locais viram o corpo de um método; tipos (`class`/`record`/`struct`/`enum`)
+  **na coluna 0** viram tipos aninhados; `using` sobe.
+- Programa completo (com `main`/`Main`) roda como está.
+
+### `npm run verify-langs` (fora do CI)
+
+Roda o código de verdade com as ferramentas da máquina: Node, Python 3.11+, JDK 17+ e .NET SDK 9+.
+
+- Questões `output` e visuais `code` traduzidos: compara a saída com o `answer`/`output` de cada linguagem.
+- `bugline`: confere que a linha existe e não está em branco.
+- `--missions`: roda as referências pelo modo local e pelo harness do Pyodide.
+- Filtros: `--phase pensamento-f1`, `--track algoritmos`, `--lang java`, `--seeds 3`.
+- Cada item tem tempo limite (`--item-timeout`, padrão 20 s), e a execução inteira para em 9 min.
+- **Rode na fase que você traduziu antes do commit.**
+
+### Validador e modo estrito
+
+- `npm run validate` **avisa** cada item pendente e imprime a contagem por trilha/fase:
+  - `code`: código JS sem as 4 versões;
+  - `text`: prosa que cita JavaScript, como `console.log`, `===`, `undefined`, "JavaScript" ou código JS em `` `…` ``;
+  - `pseudo`: só informativo.
+- `npm run validate -- --langs-list` lista cada item, com o local.
+- Erros sempre: objeto sem `javascript`, marcador malformado ou sem `js=`, marcador em título/resumo, `highlight`/`vars`
+  por linguagem com `code` em texto puro, missão com esqueleto/`local.main` faltando uma linguagem que `functionName` tem,
+  `local.main` sem `@@FUNCAO@@`.
+- `--strict-langs` transforma os avisos em erro. Quando a tradução chegar a 100%, troque `STRICT_LANGS_DEFAULT`
+  para `true` em `src/content/langs-config.ts`: o CI passa a falhar com conteúdo novo só em JS.
+- Menção a JS **intencional** (ex.: uma lição que compara linguagens): adicione a `LANG_ALLOW` em
+  `src/content/langs-config.ts`, com `where` (o começo do local impresso) e `reason`.
+
+### Missões de código nas 4 linguagens
+
+- JavaScript roda num Worker. Python roda no Pyodide, baixado sob demanda; se o download falhar, o app oferece o modo
+  local.
+- Java e C# usam o **modo local** (`result.local`, obrigatório para eles):
+  1. o app gera, pela semente, um arquivo de entrada: linha 1 = nº de casos, depois as linhas de `encodeCase` de cada caso;
+  2. o aluno roda o programa (`java Main.java entrada.txt > saida.txt`) e cola ou envia a saída;
+  3. o app compara cada linha com `encodeResult(solve(…))`, ignorando espaços nas pontas, BOM e CRLF.
+- `local.main` é o programa completo de cada linguagem: lê o arquivo (pelo caminho no argumento, ou stdin), chama a
+  função e imprime uma linha por caso. A linha `@@FUNCAO@@` marca onde entra o código do aluno.
+- `local.input`/`local.output` explicam o formato ao aluno. Mantenha o formato simples: números e palavras separados
+  por espaço, `-` para vazio/nulo.
+- Se a missão cobra desempenho (`slowReference`), defina `local.complexity`: no modo local o tempo não é medido, e
+  essa `mcq` sobre a complexidade substitui a armadilha.
+- Esqueleto (`starter`), assinatura, `reference` e o código da IA (`aiAnswer.lines`) nas 4 linguagens. O enunciado usa
+  marcadores para nomes, tipos e `None`/`null`.
+- Modelos usam `{chave}`: não escreva `{identificador}` solto no código. Em `String.raw`, evite `${`.
+- `npm run verify-langs -- --missions` prova as 4 referências.
+- `--emit-local <missão> <SEMENTE> <pasta>` gera o mesmo arquivo de entrada do navegador, para testar à mão.
 
 ## Trilhas, níveis e cores
 

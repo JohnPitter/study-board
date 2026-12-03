@@ -8,6 +8,9 @@ import { LessonPage } from './pages/LessonPage';
 import { MapPage } from './pages/MapPage';
 import { MissionPage } from './pages/MissionPage';
 import { ProgressPage } from './pages/ProgressPage';
+import { DEFAULT_LANG, localize } from './lib/langs';
+import { needsLangChoice, useProgress } from './lib/progress';
+import { LangChoice } from './ui/LangPicker';
 import { Drawer, SearchDialog, TopBar, UiContext, useTheme } from './ui/shell';
 
 // Galeria de dev: chunk próprio (amostras não entram no chunk principal).
@@ -16,6 +19,7 @@ const GalleryPage = lazy(() => import('./pages/GalleryPage').then((m) => ({ defa
 export function App() {
   const route = useRoute();
   const theme = useTheme();
+  const progress = useProgress();
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
 
@@ -71,8 +75,12 @@ export function App() {
     case 'mission': page = <MissionPage id={route.id} />; break;
     case 'progress': page = <ProgressPage />; break;
     case 'challenges': page = <ChallengesPage />; break;
-    case 'gallery': page = <Suspense fallback={null}><GalleryPage /></Suspense>; break;
+    case 'gallery': page = <Suspense fallback={null}><GalleryPage localize={(tree) => localize(tree, progress.lang ?? DEFAULT_LANG)} /></Suspense>; break;
     default: page = <NotFound />;
+  }
+  // Primeiro acesso direto numa lição/desafio/missão: escolher a linguagem antes (ou pular = JavaScript).
+  if ((route.name === 'lesson' || route.name === 'challenge' || route.name === 'mission') && needsLangChoice(progress)) {
+    page = <div className="lang-gate"><LangChoice variant="gate" /></div>;
   }
 
   return (

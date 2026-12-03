@@ -1,9 +1,15 @@
-import { questionSamples, visualSamples } from '../dev/samples';
+import { questionSamples as rawQuestions, visualSamples as rawVisuals } from '../dev/samples';
 import { QuestionView } from '../ui/QuestionView';
 import { VisualView } from '../ui/visuals/Visual';
 
 /** Galeria de desenvolvimento (`#/dev/galeria`): um exemplo de cada visual e questão. */
-export function GalleryPage() {
+/**
+ * `localize` vem do App (resolve a linguagem como nas trilhas): importar o motor aqui puxaria as
+ * amostras para o chunk principal.
+ */
+export function GalleryPage({ localize }: { localize: <T extends object>(tree: T) => T }) {
+  const questionSamples = localize(rawQuestions);
+  const visualSamples = localize(rawVisuals);
   return (
     <div className="gallery">
       <section className="card card-pad">

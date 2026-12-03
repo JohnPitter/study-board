@@ -1,8 +1,10 @@
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { ArrowDown, ArrowUp, Check, CircleCheck, CircleX, X } from 'lucide-react';
 import type { OpenQuestion, Question, ScenarioQuestion } from '../content/types';
 import { isCorrect, seededPermutation, shuffledIndices, type AnswerValue } from '../lib/text';
-import { CodeBlock, highlightLine, splitLines } from './highlight';
+import { codeFor, highlightLang, resolve } from '../lib/langs';
+import { useLang } from '../lib/progress';
+import { CodeHead, highlightLine, QuestionCode, splitLines } from './highlight';
 import { renderInline } from './RichText';
 import { OpenView, ScenarioView } from './ExerciseViews';
 
@@ -64,8 +66,17 @@ function ClosedQuestionView({ question: q, seed, onAnswered, compact, shuffleOpt
     [shuffleOptions, nOpts, seed, q.prompt],
   );
   const [line, setLine] = useState<number | null>(null);
+  const lang = useLang();
 
   const done = submitted !== null;
+  // Trocou a linguagem antes de responder: o código mudou, então a linha/saída escolhida não vale mais.
+  useEffect(() => {
+    if (submitted === null) {
+      setLine(null);
+      setText('');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang]);
 
   const value: AnswerValue | null = (() => {
     switch (q.type) {
@@ -78,9 +89,13 @@ function ClosedQuestionView({ question: q, seed, onAnswered, compact, shuffleOpt
     }
   })();
 
+  const bug = q.type === 'bugline' ? codeFor(q, lang) : null;
+  // As chaves de `answer` são um subconjunto das de `code` (o validador garante): o fallback bate.
+  const bugAnswer = q.type === 'bugline' ? resolve(q.answer, lang) : 0;
+
   const submit = () => {
     if (done || !value) return;
-    const ok = isCorrect(q, value);
+    const ok = isCorrect(q, value, lang);
     setSubmitted(ok);
     onAnswered?.(ok, value);
   };
@@ -107,7 +122,7 @@ function ClosedQuestionView({ question: q, seed, onAnswered, compact, shuffleOpt
 
       {'code' in q && q.code && q.type !== 'bugline' && (
         <div className="q-code">
-          <CodeBlock code={q.code} />
+          <QuestionCode item={q} lang={lang} />
         </div>
       )}
 
@@ -210,12 +225,13 @@ function ClosedQuestionView({ question: q, seed, onAnswered, compact, shuffleOpt
         </ol>
       )}
 
-      {q.type === 'bugline' && (
+      {bug && (
         <div className="q-bug-code">
+          <CodeHead shown={bug} want={lang} />
           <div className="q-bug-scroll" role="radiogroup" aria-label="Linhas do código">
-            {splitLines(q.code).map((l, i) => {
+            {splitLines(bug.code).map((l, i) => {
               const n = i + 1;
-              const st = done ? (n === q.answer ? ' is-correct' : n === line ? ' is-wrong' : '') : n === line ? ' is-selected' : '';
+              const st = done ? (n === bugAnswer ? ' is-correct' : n === line ? ' is-wrong' : '') : n === line ? ' is-selected' : '';
               return (
                 <button
                   type="button"
@@ -228,7 +244,7 @@ function ClosedQuestionView({ question: q, seed, onAnswered, compact, shuffleOpt
                   disabled={done}
                 >
                   <span className="ln">{n}</span>
-                  <span className="src">{highlightLine(l, 'pseudo')}{l === '' ? ' ' : null}</span>
+                  <span className="src">{highlightLine(l, highlightLang(bug.lang))}{l === '' ? ' ' : null}</span>
                 </button>
               );
             })}
@@ -251,7 +267,7 @@ function ClosedQuestionView({ question: q, seed, onAnswered, compact, shuffleOpt
             {submitted ? <CircleCheck aria-hidden="true" /> : <CircleX aria-hidden="true" />}
             {submitted ? 'Correto!' : 'Não foi dessa vez.'}
           </div>
-          {!submitted && <CorrectAnswer q={q} />}
+          {!submitted && <CorrectAnswer q={q} lang={lang} />}
           <div>{renderInline(q.explanation)}</div>
         </div>
       )}
@@ -259,10 +275,10 @@ function ClosedQuestionView({ question: q, seed, onAnswered, compact, shuffleOpt
   );
 }
 
-function CorrectAnswer({ q }: { q: ClosedQuestion }) {
+function CorrectAnswer({ q, lang }: { q: ClosedQuestion; lang: ReturnType<typeof useLang> }) {
   switch (q.type) {
     case 'output':
-      return <p className="q-correct-answer">Resposta esperada: <code>{q.answer}</code></p>;
+      return <p className="q-correct-answer">Resposta esperada: <code>{resolve(q.answer, lang)}</code></p>;
     case 'numeric':
       return <p className="q-correct-answer">Resposta: <code>{q.answer.toLocaleString('pt-BR')}{q.unit ? ` ${q.unit}` : ''}</code>{q.tolerancePercent ? ` (±${q.tolerancePercent}%)` : ''}</p>;
     case 'order':
@@ -272,7 +288,7 @@ function CorrectAnswer({ q }: { q: ClosedQuestion }) {
         </ol>
       );
     case 'bugline':
-      return <p className="q-correct-answer">O bug está na linha <strong>{q.answer}</strong>.</p>;
+      return <p className="q-correct-answer">O bug está na linha <strong>{resolve(q.answer, lang)}</strong>.</p>;
     case 'multi':
       return <p className="q-correct-answer">As corretas estão marcadas em verde (tracejado = faltou marcar).</p>;
     default:

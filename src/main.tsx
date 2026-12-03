@@ -6,6 +6,7 @@ import './styles/tokens.css';
 import './styles/base.css';
 import './styles/app.css';
 import './styles/visuals.css';
+import './styles/langs.css';
 // Palco e exercícios no CSS principal: a tela de carregamento da lição usa as mesmas classes.
 import './styles/iso.css';
 import './styles/exercises.css';

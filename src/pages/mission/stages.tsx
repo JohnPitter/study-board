@@ -1,17 +1,24 @@
 /* Etapas da Missão com IA (vão no chunk "player"). */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
-  ArrowRight, Bot, Check, CircleCheck, CircleX, ClipboardCopy, Cpu, FlaskConical, LoaderCircle, Lock, MessageSquareWarning,
-  Play, Shuffle, Square, SquareCheck, TriangleAlert,
+  ArrowRight, Bot, Check, CircleCheck, CircleX, ClipboardCopy, Code2, Cpu, Download, FlaskConical, Globe, Laptop, LoaderCircle, Lock,
+  MessageSquareWarning, Play, RotateCw, Shuffle, Square, SquareCheck, Timer, TriangleAlert, Upload,
 } from 'lucide-react';
-import type { AiMission, MissionCodeResult, MissionParams, OpenQuestion, Question } from '../../content/types';
-import { checkPrompt, fill, type HiddenSuite } from '../../lib/missions';
+import type { AiMission, CodeLang, MissionCodeResult, MissionLocalSpec, MissionParams, OpenQuestion, Question } from '../../content/types';
+import { highlightLang, LANG_INFO, resolve } from '../../lib/langs';
+import { buildLocalInput, decodeOutputFile, expectedLocalLines, fillProgram, gradeLocalOutput, localFileName } from '../../lib/localMode';
+import { checkPrompt, fill, runsInBrowser, type CodeMode, type HiddenSuite } from '../../lib/missions';
+import { useLang } from '../../lib/progress';
+import { loadPython, pythonReady, runPythonTests } from '../../lib/pyrunner';
 import { runHiddenTests, type RunHandle } from '../../lib/sandbox';
 import { AnswerReview } from '../../ui/ExerciseViews';
-import { highlightLine } from '../../ui/highlight';
+import { CodeBlock, FallbackTag, highlightLine } from '../../ui/highlight';
 import { QuestionView } from '../../ui/QuestionView';
 import { renderInline } from '../../ui/RichText';
-import { codeHash, type Draft, type QA } from './draft';
+import { codeHash, draftCode, withCode, type Draft, type DraftRun, type QA } from './draft';
+
+/** Python (Pyodide) é mais lento que o V8: o limite padrão é este múltiplo do de JavaScript. */
+export const PY_TIMEOUT_FACTOR = 5;
 
 export type Update = (f: (d: Draft) => Draft) => void;
 
@@ -242,10 +249,97 @@ export function PromptStage({ m, p, draft, update, context }: { m: AiMission; p:
 /* Resultado com código                                                */
 /* ------------------------------------------------------------------ */
 
-export function CodeStage({ r, draft, update, suite }: { r: MissionCodeResult; draft: Draft; update: Update; suite: HiddenSuite }) {
+export function CodeStage({ m, r, p, seed, draft, update, suite }: {
+  m: AiMission; r: MissionCodeResult; p: MissionParams; seed: string; draft: Draft; update: Update; suite: HiddenSuite;
+}) {
+  const want = useLang();
+  // Linguagem do código da missão: a escolhida, ou JavaScript se a missão ainda não foi traduzida.
+  const lang: CodeLang = r.shownLang ?? 'javascript';
+  const browserOk = runsInBrowser(lang);
+  const localOk = !!r.local;
+  const mode: CodeMode = draft.mode === 'local' && localOk ? 'local' : browserOk ? 'browser' : 'local';
+  const delivered = !!draft.result;
+  const setMode = (md: CodeMode) => update((d) => ({ ...d, mode: md }));
+
+  return (
+    <div className="ms-stage">
+      <div className="ms-lang-row">
+        <span className="pill"><Code2 aria-hidden="true" /> {LANG_INFO[lang].label}</span>
+        {r.langFallback && <FallbackTag want={want} from={lang} />}
+        {browserOk && localOk && !delivered && (
+          <div className="ms-mode" role="radiogroup" aria-label="Como entregar o código">
+            <button type="button" role="radio" aria-checked={mode === 'browser'} className={mode === 'browser' ? 'is-on' : ''} onClick={() => setMode('browser')}>
+              <Globe aria-hidden="true" /> No navegador
+            </button>
+            <button type="button" role="radio" aria-checked={mode === 'local'} className={mode === 'local' ? 'is-on' : ''} onClick={() => setMode('local')}>
+              <Laptop aria-hidden="true" /> Modo local
+            </button>
+          </div>
+        )}
+      </div>
+      {mode === 'browser' ? (
+        <BrowserRun r={r} p={p} lang={lang} draft={draft} update={update} suite={suite} onLocal={localOk ? () => setMode('local') : undefined} />
+      ) : r.local ? (
+        <LocalRun m={m} r={r as MissionCodeResult & { local: MissionLocalSpec }} p={p} seed={seed} lang={lang} draft={draft} update={update} suite={suite} />
+      ) : (
+        <p className="ms-run-msg"><TriangleAlert aria-hidden="true" /> Esta missão ainda não tem modo local.</p>
+      )}
+      {delivered && draft.result && (
+        <div className={`q-feedback ${draft.result.passed ? 'tone-ok' : 'tone-bad'}`} role="status">
+          <div className="q-feedback-title">
+            {draft.result.passed ? <CircleCheck aria-hidden="true" /> : <CircleX aria-hidden="true" />}
+            {draft.result.passed ? 'Resultado entregue: passou em todos os testes ocultos.' : `Resultado entregue com ${Math.round(draft.result.score * 100)}%: esta etapa não passou.`}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Painel com o resultado de uma execução (navegador ou modo local). */
+function RunReport({ run, fresh, r, staleText }: { run: DraftRun; fresh: boolean; r: MissionCodeResult; staleText: string }) {
+  const tagHint = (id: string) => r.tags.find((t) => t.id === id)?.hint ?? id;
+  return (
+    <section className={`ms-run ${run.passed === run.total && run.status === 'ok' ? 'is-ok' : 'is-bad'}`} aria-live="polite">
+      <div className="ms-run-head">
+        <FlaskConical aria-hidden="true" />
+        <strong className="ms-run-count">{run.passed} de {run.total} {run.mode === 'local' ? 'casos' : 'testes'} passaram</strong>
+        <span className="muted">{run.mode === 'local' ? 'conferido agora' : `em ${run.ms} ms`}{fresh ? '' : ` · ${staleText}`}</span>
+      </div>
+      <div className="bar"><div className="bar-fill" style={{ width: `${run.total ? (run.passed / run.total) * 100 : 0}%` }} /></div>
+      {(run.status === 'compile' || run.status === 'timeout' || (run.mode === 'local' && run.message)) && (
+        <p className="ms-run-msg"><TriangleAlert aria-hidden="true" /> {run.message}</p>
+      )}
+      {run.failedTags.length > 0 && (
+        <p className="ms-run-hint">
+          <MessageSquareWarning aria-hidden="true" />
+          <span>
+            <strong>Dica:</strong> falhou em “{tagHint(run.failedTags[0])}”
+            {run.failedTags.length > 1 && <> e em mais {run.failedTags.length - 1} tipo(s) de caso</>}.
+            {run.status === 'ok' && run.mode !== 'local' && run.message && <> Erro: <code>{run.message.slice(0, 140)}</code></>}
+          </span>
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** Código colado e rodado no navegador: JavaScript num Web Worker; Python no Pyodide. */
+function BrowserRun({ r, p, lang, draft, update, suite, onLocal }: {
+  r: MissionCodeResult; p: MissionParams; lang: CodeLang; draft: Draft; update: Update; suite: HiddenSuite; onLocal?: () => void;
+}) {
   const [running, setRunning] = useState(false);
+  const [py, setPy] = useState<'idle' | 'loading' | 'ready' | 'error'>(() => (lang === 'python' && pythonReady() ? 'ready' : 'idle'));
+  const [pyErr, setPyErr] = useState('');
   const handle = useRef<RunHandle | null>(null);
   const alive = useRef(true);
+  const starter = fill(resolve(r.starter, lang), p);
+  const code = draftCode(draft, lang, starter);
+  const fnName = resolve(r.functionName, lang);
+  const isPy = lang === 'python';
+  const timeout = isPy ? r.pythonTimeoutMs ?? (r.timeoutMs ?? 2000) * PY_TIMEOUT_FACTOR : r.timeoutMs ?? 2000;
+  const key = codeHash(`browser|${lang}|${code}`);
+
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -253,37 +347,61 @@ export function CodeStage({ r, draft, update, suite }: { r: MissionCodeResult; d
       handle.current?.cancel();
     };
   }, []);
+
+  // Python: baixa e inicia o Pyodide só agora (o aluno escolheu Python e abriu esta etapa).
+  const startPy = () => {
+    setPy('loading');
+    setPyErr('');
+    loadPython().then(
+      () => alive.current && setPy('ready'),
+      (e: unknown) => {
+        if (!alive.current) return;
+        setPy('error');
+        setPyErr(String((e as Error)?.message ?? e));
+      },
+    );
+  };
+  useEffect(() => {
+    if (isPy && py === 'idle') startPy();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPy]);
+
   const delivered = !!draft.result;
-  const run = draft.run;
-  const fresh = !!run && run.codeHash === codeHash(draft.code);
-  const tagHint = (id: string) => r.tags.find((t) => t.id === id)?.hint ?? id;
-  const timeout = r.timeoutMs ?? 2000;
+  const run = draft.run && draft.run.mode !== 'local' ? draft.run : undefined;
+  const fresh = !!run && run.codeHash === key;
 
   const start = () => {
-    if (running || delivered) return;
+    if (running || delivered || (isPy && py !== 'ready')) return;
     setRunning(true);
-    const code = draft.code;
-    const h = runHiddenTests(code, r.functionName, suite, timeout);
+    const h = isPy ? runPythonTests(code, fnName, suite, timeout) : runHiddenTests(code, fnName, suite, timeout);
     handle.current = h;
     void h.done.then((g) => {
       if (!alive.current) return;
       handle.current = null;
       setRunning(false);
-      update((d) => ({ ...d, run: { ...g, codeHash: codeHash(code), at: Date.now() } }));
+      if (isPy && g.status === 'timeout') setPy(pythonReady() ? 'ready' : 'idle');
+      update((d) => ({ ...d, run: { ...g, codeHash: key, at: Date.now(), lang, mode: 'browser' } }));
     });
   };
+  // Depois de um timeout o worker do Python é descartado: recarrega sozinho (já em cache).
+  useEffect(() => {
+    if (isPy && py === 'idle' && !running) startPy();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [py, running]);
+
   const deliver = () => {
     if (!run || !fresh) return;
     update((d) => ({ ...d, result: { score: run.total ? run.passed / run.total : 0, passed: run.passed === run.total && run.total > 0 } }));
   };
+  const setCode = (c: string) => update((d) => withCode(d, lang, c));
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Tab' && !e.shiftKey) {
       e.preventDefault();
       const el = e.currentTarget;
       const { selectionStart: a, selectionEnd: b, value } = el;
-      const next = `${value.slice(0, a)}  ${value.slice(b)}`;
-      update((d) => ({ ...d, code: next }));
-      requestAnimationFrame(() => el.setSelectionRange(a + 2, a + 2));
+      setCode(`${value.slice(0, a)}${isPy ? '    ' : '  '}${value.slice(b)}`);
+      const w = isPy ? 4 : 2;
+      requestAnimationFrame(() => el.setSelectionRange(a + w, a + w));
     }
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
@@ -292,19 +410,39 @@ export function CodeStage({ r, draft, update, suite }: { r: MissionCodeResult; d
   };
 
   return (
-    <div className="ms-stage">
+    <>
       <p className="ms-lead">
-        Cole o código final da função <code>{r.signature}</code>, em <strong>JavaScript puro</strong> (sem tipos TypeScript). O app roda o
-        seu código num <strong>Web Worker isolado</strong> — sem acesso à página nem à rede, com limite de {timeout / 1000} s — contra{' '}
+        Cole o código final da função <code>{resolve(r.signature, lang)}</code>, em{' '}
+        <strong>{isPy ? 'Python 3 (só a biblioteca padrão)' : 'JavaScript puro (sem tipos TypeScript)'}</strong>. O app roda o seu código num{' '}
+        <strong>Web Worker isolado</strong>{isPy ? ' com o Python do Pyodide' : ''} — sem acesso à página nem à rede, com limite de {timeout / 1000} s — contra{' '}
         <strong>{suite.args.length} testes ocultos</strong> gerados pela sua semente, inclusive casos de borda que o enunciado não mostra.
         Você vê só quantos passaram e o tipo de caso que falhou.
       </p>
-      <label className="label" htmlFor="ms-code">Seu código</label>
+      {isPy && py !== 'ready' && (
+        <div className={`ms-py ${py === 'error' ? 'is-bad' : ''}`} role="status" aria-live="polite">
+          {py === 'error' ? (
+            <>
+              <TriangleAlert aria-hidden="true" />
+              <span>
+                Não deu para baixar o Python ({pyErr || 'falha de rede'}).{' '}
+                <button type="button" className="btn btn-sm" onClick={startPy}><RotateCw aria-hidden="true" /> Tentar de novo</button>{' '}
+                {onLocal && <button type="button" className="btn btn-sm btn-primary" onClick={onLocal}><Laptop aria-hidden="true" /> Usar o modo local</button>}
+              </span>
+            </>
+          ) : (
+            <>
+              <LoaderCircle className="spin" aria-hidden="true" />
+              <span>Baixando o Python (Pyodide, ~10 MB, só na primeira vez; depois fica no cache do navegador)…</span>
+            </>
+          )}
+        </div>
+      )}
+      <label className="label" htmlFor="ms-code">Seu código ({LANG_INFO[lang].label})</label>
       <textarea
         id="ms-code"
         className="ms-code"
-        value={draft.code}
-        onChange={(e) => update((d) => ({ ...d, code: e.target.value }))}
+        value={code}
+        onChange={(e) => setCode(e.target.value)}
         onKeyDown={onKey}
         rows={16}
         spellCheck={false}
@@ -317,7 +455,7 @@ export function CodeStage({ r, draft, update, suite }: { r: MissionCodeResult; d
 
       {!delivered && (
         <div className="q-actions">
-          <button type="button" className="btn btn-primary" onClick={start} disabled={running}>
+          <button type="button" className="btn btn-primary" onClick={start} disabled={running || (isPy && py !== 'ready')}>
             {running ? <LoaderCircle className="spin" aria-hidden="true" /> : <Play aria-hidden="true" />}
             {running ? 'Rodando…' : 'Rodar testes ocultos'}
           </button>
@@ -327,32 +465,7 @@ export function CodeStage({ r, draft, update, suite }: { r: MissionCodeResult; d
         </div>
       )}
 
-      {run && (
-        <section className={`ms-run ${run.passed === run.total && run.status === 'ok' ? 'is-ok' : 'is-bad'}`} aria-live="polite">
-          <div className="ms-run-head">
-            <FlaskConical aria-hidden="true" />
-            <strong className="ms-run-count">{run.passed} de {run.total} testes passaram</strong>
-            <span className="muted">em {run.ms} ms{fresh ? '' : ' · código mudou desde esta execução'}</span>
-          </div>
-          <div className="bar"><div className="bar-fill" style={{ width: `${run.total ? (run.passed / run.total) * 100 : 0}%` }} /></div>
-          {run.status === 'compile' && (
-            <p className="ms-run-msg"><TriangleAlert aria-hidden="true" /> {run.message}</p>
-          )}
-          {run.status === 'timeout' && (
-            <p className="ms-run-msg"><TriangleAlert aria-hidden="true" /> {run.message}</p>
-          )}
-          {run.failedTags.length > 0 && (
-            <p className="ms-run-hint">
-              <MessageSquareWarning aria-hidden="true" />
-              <span>
-                <strong>Dica:</strong> falhou em “{tagHint(run.failedTags[0])}”
-                {run.failedTags.length > 1 && <> e em mais {run.failedTags.length - 1} tipo(s) de caso</>}.
-                {run.status === 'ok' && run.message && <> Erro: <code>{run.message.slice(0, 140)}</code></>}
-              </span>
-            </p>
-          )}
-        </section>
-      )}
+      {run && <RunReport run={run} fresh={fresh} r={r} staleText={run.lang && run.lang !== lang ? `rodado em ${LANG_INFO[run.lang].label}` : 'código mudou desde esta execução'} />}
 
       {!delivered && run && (
         <div className="q-actions">
@@ -364,15 +477,175 @@ export function CodeStage({ r, draft, update, suite }: { r: MissionCodeResult; d
           </span>
         </div>
       )}
-      {delivered && draft.result && (
-        <div className={`q-feedback ${draft.result.passed ? 'tone-ok' : 'tone-bad'}`} role="status">
-          <div className="q-feedback-title">
-            {draft.result.passed ? <CircleCheck aria-hidden="true" /> : <CircleX aria-hidden="true" />}
-            {draft.result.passed ? 'Resultado entregue: passou em todos os testes ocultos.' : `Resultado entregue com ${Math.round(draft.result.score * 100)}% dos testes: esta etapa não passou.`}
+    </>
+  );
+}
+
+const RUN_HOW: Record<CodeLang, { file: string; steps: string[] }> = {
+  javascript: { file: 'solucao.js', steps: ['node solucao.js {entrada} > saida.txt'] },
+  python: { file: 'solucao.py', steps: ['python solucao.py {entrada} > saida.txt'] },
+  java: { file: 'Main.java', steps: ['java Main.java {entrada} > saida.txt', '(Java 11+ roda o arquivo direto, sem javac)'] },
+  csharp: { file: 'Program.cs', steps: ['dotnet new console -o missao   (só na primeira vez; troque o missao/Program.cs pelo baixado)', 'dotnet run --project missao -- {entrada} > saida.txt'] },
+};
+
+function download(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+/** Modo local: baixa a entrada da semente, roda no computador e cola a saída. */
+function LocalRun({ m, r, p, seed, lang, draft, update, suite }: {
+  m: AiMission; r: MissionCodeResult & { local: MissionLocalSpec }; p: MissionParams; seed: string; lang: CodeLang; draft: Draft; update: Update; suite: HiddenSuite;
+}) {
+  const [out, setOut] = useState('');
+  const delivered = !!draft.result;
+  const cases = useMemo(() => suite.args.map((args, i) => ({ tag: suite.tags[i], args })), [suite]);
+  const input = useMemo(() => buildLocalInput(r.local, p, cases), [r, p, cases]);
+  const expected = useMemo(() => expectedLocalLines(r, p, cases), [r, p, cases]);
+  const fileName = localFileName(m.id, seed);
+  const how = RUN_HOW[lang];
+  const program = useMemo(() => fillProgram(fill(resolve(r.local.main, lang), p), fill(resolve(r.starter, lang), p)), [r, lang, p]);
+  const complexity = useMemo(() => r.local.complexity?.(p), [r, p]);
+  const key = codeHash(`local|${lang}|${out}`);
+  const run = draft.run && draft.run.mode === 'local' ? draft.run : undefined;
+  const fresh = !!run && run.codeHash === key && out.trim() !== '';
+  const kb = Math.max(1, Math.round(new Blob([input]).size / 1024));
+
+  const check = () => {
+    const g = gradeLocalOutput(out, expected, suite.tags);
+    update((d) => ({ ...d, run: { ...g, ms: 0, codeHash: key, at: Date.now(), lang, mode: 'local' } }));
+  };
+  const onFile = (f: File | undefined) => {
+    if (!f) return;
+    void f.arrayBuffer().then((b) => setOut(decodeOutputFile(b)));
+  };
+  const deliver = () => {
+    if (!run || !fresh || (complexity && !draft.localQ)) return;
+    const extra = complexity ? 1 : 0;
+    const qOk = complexity ? !!draft.localQ?.correct : true;
+    const score = (run.passed + (complexity && qOk ? 1 : 0)) / (run.total + extra || 1);
+    update((d) => ({ ...d, result: { score, passed: run.passed === run.total && run.total > 0 && qOk } }));
+  };
+
+  return (
+    <>
+      <p className="ms-lead">
+        No <strong>modo local</strong> o seu programa roda no <strong>seu computador</strong>: o app gera, pela sua semente, um arquivo com os{' '}
+        <strong>{suite.args.length} casos ocultos</strong> (os de borda incluídos, sem as respostas). Você roda o programa com esse arquivo na entrada,
+        cola a saída aqui e o app confere cada linha. Você vê só quantos casos passaram e o tipo de caso que falhou.
+      </p>
+      <ol className="ms-local">
+        <li>
+          <span className="label">1. Baixe a entrada</span>
+          <div className="chip-row">
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => download(fileName, input)}>
+              <Download aria-hidden="true" /> {fileName} <small>({kb} KB)</small>
+            </button>
+            <CopyButton text={input} label="Copiar a entrada" />
           </div>
+          <details className="ms-format">
+            <summary>Formato do arquivo</summary>
+            <p>Linha 1: o número de casos. Depois, cada caso:</p>
+            <ul>{r.local.input.map((s, i) => <li key={i}>{renderInline(fill(s, p))}</li>)}</ul>
+            <p>Saída: <strong>uma linha por caso</strong>, na mesma ordem:</p>
+            <ul>{r.local.output.map((s, i) => <li key={i}>{renderInline(fill(s, p))}</li>)}</ul>
+          </details>
+        </li>
+        <li>
+          <span className="label">2. Monte o programa ({LANG_INFO[lang].label})</span>
+          <p className="muted">
+            O esqueleto já lê a entrada e imprime a saída: troque só a função <code>{resolve(r.signature, lang)}</code> pela sua.
+          </p>
+          <div className="chip-row">
+            <button type="button" className="btn btn-sm" onClick={() => download(how.file, program)}><Download aria-hidden="true" /> {how.file}</button>
+            <CopyButton text={program} label="Copiar o esqueleto" />
+          </div>
+          <details className="ms-format">
+            <summary>Ver o esqueleto</summary>
+            <CodeBlock code={program} lang={highlightLang(lang)} />
+          </details>
+        </li>
+        <li>
+          <span className="label">3. Rode no terminal</span>
+          <pre className="ms-cmd">{how.steps.map((s) => s.replace(/\{entrada\}/g, fileName)).join('\n')}</pre>
+        </li>
+        <li>
+          <span className="label">4. Cole a saída (ou carregue o saida.txt)</span>
+          <textarea
+            className="ms-code ms-out"
+            value={out}
+            onChange={(e) => setOut(e.target.value)}
+            rows={8}
+            spellCheck={false}
+            autoCapitalize="off"
+            autoComplete="off"
+            readOnly={delivered}
+            placeholder={`${suite.args.length} linhas, uma por caso`}
+            aria-label="Saída do seu programa"
+          />
+          {!delivered && (
+            <div className="q-actions">
+              <button type="button" className="btn btn-primary" onClick={check} disabled={!out.trim()}>
+                <FlaskConical aria-hidden="true" /> Conferir saída
+              </button>
+              <label className="btn btn-sm btn-ghost ms-file">
+                <Upload aria-hidden="true" /> Carregar arquivo
+                <input type="file" accept=".txt,text/plain" onChange={(e) => onFile(e.target.files?.[0])} />
+              </label>
+            </div>
+          )}
+        </li>
+      </ol>
+
+      {run && <RunReport run={run} fresh={fresh} r={r} staleText="cole a saída de novo para entregar" />}
+
+      {complexity && (
+        <div className="ms-complexity">
+          <p className="ms-run-msg">
+            <Timer aria-hidden="true" />
+            <span>
+              <strong>No modo local o tempo não é medido</strong> (cada computador é de um jeito). No navegador, o caso grande cobra a
+              complexidade com um limite de tempo; aqui, ela vale como esta pergunta.
+            </span>
+          </p>
+          <QuestionView
+            question={complexity}
+            seed={`${seed}-complexidade`}
+            shuffleOptions
+            initial={draft.localQ?.value}
+            onAnswered={(ok, value) => update((d) => ({ ...d, localQ: { correct: ok, value } }))}
+          />
         </div>
       )}
-    </div>
+
+      {!delivered && run && (
+        <div className="q-actions">
+          <button
+            type="button"
+            className={`btn${run.passed === run.total && fresh && (!complexity || draft.localQ) ? ' btn-primary' : ''}`}
+            onClick={deliver}
+            disabled={!fresh || (!!complexity && !draft.localQ)}
+          >
+            <Check aria-hidden="true" /> Entregar este resultado
+          </button>
+          <span className="muted" style={{ fontSize: 13 }}>
+            {!fresh
+              ? 'Confira a saída de novo antes de entregar.'
+              : complexity && !draft.localQ
+                ? 'Responda a pergunta de complexidade.'
+                : run.passed === run.total
+                  ? 'Todos os casos passaram. Pode entregar.'
+                  : 'A etapa só passa com 100% dos casos. Ajuste o programa e confira de novo.'}
+          </span>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -394,10 +667,13 @@ export const MIN_NOTE = 12;
 
 export function ReviewStage({ m, p, draft, update, seedKey }: { m: AiMission; p: MissionParams; draft: Draft; update: Update; seedKey: string }) {
   const ai = m.aiAnswer;
-  const lines = useMemo(() => ai.lines.map((l) => fill(l, p)), [ai, p]);
+  const want = useLang();
+  // Conteúdo já resolvido na linguagem do aluno (`localize`); `resolve` só satisfaz os tipos.
+  const lines = useMemo(() => resolve(ai.lines).map((l) => fill(l, p)), [ai, p]);
+  const errLine = (e: (typeof ai.errors)[number]) => resolve(e.line);
   const fixes = useMemo(() => ai.errors.map((e) => e.fix(p)), [ai, p]);
   const rv = draft.review;
-  const errorLines = new Set(ai.errors.map((e) => e.line));
+  const errorLines = new Set(ai.errors.map(errLine));
   const marked = new Set(rv.marked);
   const canSubmit = rv.marked.length > 0 && rv.marked.every((l) => (rv.notes[String(l)] ?? '').trim().length >= MIN_NOTE);
 
@@ -418,7 +694,11 @@ export function ReviewStage({ m, p, draft, update, seedKey }: { m: AiMission; p:
         palavras, o que está errado e como corrigir. Marcar linha certa desconta ponto.
       </p>
       <div className="ms-ai">
-        <div className="ms-ai-who"><span className="ms-ai-avatar" aria-hidden="true"><Bot /></span><span className="label">Resposta da IA</span></div>
+        <div className="ms-ai-who">
+          <span className="ms-ai-avatar" aria-hidden="true"><Bot /></span><span className="label">Resposta da IA</span>
+          {ai.lang === 'js' && ai.shownLang && <span className="pill">{LANG_INFO[ai.shownLang].label}</span>}
+          {ai.lang === 'js' && ai.langFallback && ai.shownLang && <FallbackTag want={want} from={ai.shownLang} />}
+        </div>
         <p className="ms-ai-intro">{renderInline(fill(ai.intro, p))}</p>
         <div className={`ms-ai-lines${ai.lang === 'js' ? ' is-code' : ''}`} role="group" aria-label="Linhas da resposta da IA">
           {lines.map((l, i) => {
@@ -437,7 +717,7 @@ export function ReviewStage({ m, p, draft, update, seedKey }: { m: AiMission; p:
                 disabled={rv.submitted}
               >
                 <span className="ln">{n}</span>
-                <span className="src">{ai.lang === 'js' ? highlightLine(l, 'js') : renderInline(l)}{l === '' ? ' ' : null}</span>
+                <span className="src">{ai.lang === 'js' ? highlightLine(l, highlightLang(ai.shownLang ?? 'javascript')) : renderInline(l)}{l === '' ? ' ' : null}</span>
               </button>
             );
           })}
@@ -483,14 +763,14 @@ export function ReviewStage({ m, p, draft, update, seedKey }: { m: AiMission; p:
           </p>
           <ol className="ms-errors">
             {ai.errors.map((e) => (
-              <li key={e.line} className={marked.has(e.line) ? 'is-hit' : 'is-missed'}>
+              <li key={errLine(e)} className={marked.has(errLine(e)) ? 'is-hit' : 'is-missed'}>
                 <div className="ms-err-head">
-                  <span className="pill">Linha {e.line}</span>
+                  <span className="pill">Linha {errLine(e)}</span>
                   <span className="pill tone tone-coral">{KIND_LABEL[e.kind] ?? e.kind}</span>
-                  {marked.has(e.line) ? <span className="ms-err-found"><CircleCheck aria-hidden="true" /> você marcou</span> : <span className="ms-err-found is-missed"><CircleX aria-hidden="true" /> passou batido</span>}
+                  {marked.has(errLine(e)) ? <span className="ms-err-found"><CircleCheck aria-hidden="true" /> você marcou</span> : <span className="ms-err-found is-missed"><CircleX aria-hidden="true" /> passou batido</span>}
                 </div>
                 <p>{renderInline(fill(e.why, p))}</p>
-                {rv.notes[String(e.line)] && <p className="ms-your-note"><strong>Sua nota:</strong> {rv.notes[String(e.line)]}</p>}
+                {rv.notes[String(errLine(e))] && <p className="ms-your-note"><strong>Sua nota:</strong> {rv.notes[String(errLine(e))]}</p>}
               </li>
             ))}
           </ol>

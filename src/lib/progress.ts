@@ -3,6 +3,8 @@
  * JSON corrompido ou com formato errado vira estado vazio, campo a campo.
  */
 import { useSyncExternalStore } from 'react';
+import type { CodeLang } from '../content/types';
+import { DEFAULT_LANG, isCodeLang } from './langs';
 import type { OpenAnswer, ScenarioAnswer } from './text';
 
 export const STORAGE_KEY = 'study-board:v1';
@@ -40,6 +42,13 @@ export type Progress = {
   freeMode: boolean;
   /** `undefined` = segue `prefers-color-scheme` (ninguém escolheu ainda). */
   theme?: Theme;
+  /**
+   * Linguagem de estudo (campo novo e opcional no JSON). `undefined` = ainda não escolheu:
+   * o app usa JavaScript e pede a escolha antes da primeira lição (progresso antigo migra assim).
+   */
+  lang?: CodeLang;
+  /** A pessoa pulou a escolha (fica em JavaScript, com um lembrete discreto no seletor). */
+  langSkipped?: boolean;
   last?: { lessonId: string; step: number };
 };
 
@@ -111,6 +120,8 @@ export function sanitize(raw: unknown): Progress {
   }
   p.freeMode = raw.freeMode === true;
   if (raw.theme === 'light' || raw.theme === 'dark') p.theme = raw.theme;
+  if (isCodeLang(raw.lang)) p.lang = raw.lang;
+  if (raw.langSkipped === true && !p.lang) p.langSkipped = true;
   if (isObj(raw.last) && typeof raw.last.lessonId === 'string') {
     p.last = { lessonId: raw.last.lessonId, step: Math.max(0, Math.floor(num(raw.last.step))) };
   }
@@ -243,8 +254,39 @@ export function setTheme(theme: Theme) {
   commit({ ...state, theme });
 }
 
-/** Apaga lições, desafios e "último lugar". Mantém o tema escolhido. */
+/** Escolhe a linguagem de estudo (re-renderiza tudo na hora, sem reload). */
+export function setLang(lang: CodeLang) {
+  if (state.lang === lang && !state.langSkipped) return;
+  const next: Progress = { ...state, lang };
+  delete next.langSkipped;
+  commit(next);
+}
+
+/** Pula a escolha da linguagem: segue em JavaScript, com um lembrete discreto no seletor. */
+export function skipLang() {
+  commit({ ...state, langSkipped: true });
+}
+
+/** Linguagem efetiva (a escolhida, ou JavaScript). */
+export function langOf(p: Progress): CodeLang {
+  return p.lang ?? DEFAULT_LANG;
+}
+
+/** Linguagem efetiva, reativa (só re-renderiza quando ela muda). */
+export function useLang(): CodeLang {
+  return useSyncExternalStore(subscribe, () => state.lang ?? DEFAULT_LANG, () => DEFAULT_LANG);
+}
+
+/** Precisa mostrar a escolha da linguagem (nunca escolheu nem pulou)? */
+export function needsLangChoice(p: Progress): boolean {
+  return !p.lang && !p.langSkipped;
+}
+
+/** Apaga lições, desafios e "último lugar". Mantém o tema e a linguagem escolhidos. */
 export function resetProgress() {
   clearMissionDrafts();
-  commit({ ...empty(), theme: state.theme });
+  const next: Progress = { ...empty(), theme: state.theme };
+  if (state.lang) next.lang = state.lang;
+  if (state.langSkipped) next.langSkipped = true;
+  commit(next);
 }

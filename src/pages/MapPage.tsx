@@ -7,7 +7,8 @@ import {
   DEFAULT_PASS_PERCENT, disciplines, getLesson, getPhase, isReady, LEVELS, levelOf, type DisciplineMeta,
 } from '../content';
 import { prefetchDiscipline } from '../content/loader';
-import { useProgress, type Progress } from '../lib/progress';
+import { needsLangChoice, useProgress, type Progress } from '../lib/progress';
+import { LangChoice } from '../ui/LangPicker';
 import { continueTarget, disciplineTotals, phaseLessonsDone, phaseLink, phaseState, totals } from '../lib/unlock';
 import { getIcon } from '../ui/icons';
 import { MissionLink } from '../ui/MissionLink';
@@ -130,6 +131,7 @@ export function MapPage() {
 
   return (
     <div className="home">
+      {needsLangChoice(p) && <LangChoice variant="home" />}
       {started && <ProgressPanel t={t} next={next} />}
 
       <section className="card home-hero" aria-labelledby="home-title">

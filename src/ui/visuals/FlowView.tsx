@@ -3,6 +3,7 @@ import {
   Box, Braces, ChevronDown, Database, Inbox, Layers, Monitor, Server, Tag, User, Zap, type LucideIcon,
 } from 'lucide-react';
 import type { FlowNode, FlowNodeKind, FlowPanel, FlowVisual, IsoColor, PacketKind, Tone } from '../../content/types';
+import { resolve } from '../../lib/langs';
 import { getIcon } from '../icons';
 import { useSize } from '../useSize';
 import {
@@ -608,10 +609,11 @@ function panelSize(p: FlowPanel, W: number, compact = false): { pw: number; ph: 
   const narrow = W <= 860;
   const fs = narrow ? 11 : 12;
   const maxW = narrow ? Math.min(W * 0.42, 340) : Math.min(W * 0.46, 420);
-  const longest = Math.max(...p.lines.map((l) => textWidth(l, fs, 400, true)), textWidth(p.title.toUpperCase(), 10.5, 700, true) + 40);
+  const pLines = resolve(p.lines);
+  const longest = Math.max(...pLines.map((l) => textWidth(l, fs, 400, true)), textWidth(p.title.toUpperCase(), 10.5, 700, true) + 40);
   const pw = Math.min(maxW, longest + 31);
   const inner = pw - 31;
-  const rows = p.lines.reduce((n, l) => n + Math.max(1, Math.ceil(textWidth(l, fs, 400, true) / Math.max(inner, 1))), 0);
+  const rows = pLines.reduce((n, l) => n + Math.max(1, Math.ceil(textWidth(l, fs, 400, true) / Math.max(inner, 1))), 0);
   return { pw, ph: (narrow ? 26 : 30) + rows * fs * (narrow ? 1.45 : 1.55) + 2 * rows + 18 };
 }
 
@@ -1022,7 +1024,7 @@ export function FlowView({ v }: { v: FlowVisual }) {
             </div>
           )}
           <div className="iso-panel-body" hidden={panelCollapsed}>
-            {v.panel.lines.map((ln, i) => (
+            {resolve(v.panel.lines).map((ln, i) => (
               <div key={i} className={`iso-panel-line${v.panel!.highlight?.includes(i + 1) ? ' is-hl' : ''}`}>{ln || ' '}</div>
             ))}
           </div>

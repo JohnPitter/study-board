@@ -286,3 +286,76 @@
 /* =================================================================== */
 /* Missão nas outras telas (mapa, trilha, desafios, home)               */
 /* =================================================================== */
+
+/* ---- Resultado de código: linguagem, modo (navegador/local), Python e modo local ---- */
+.ms-lang-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+.ms-lang-row .pill svg { width: 14px; height: 14px; }
+.ms-mode {
+  display: inline-flex;
+  margin-left: auto;
+  padding: 3px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface-sunk);
+  max-width: 100%;
+}
+.ms-mode button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ms-mode button svg { width: 15px; height: 15px; }
+.ms-mode button.is-on { background: var(--accent); color: var(--accent-text); box-shadow: var(--pop-sm); }
+@media (max-width: 480px) {
+  .ms-mode { margin-left: 0; width: 100%; }
+  .ms-mode button { flex: 1; justify-content: center; padding: 6px 8px; }
+}
+.ms-py {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--info-soft);
+  color: var(--info-ink);
+  font-size: 14px;
+}
+.ms-py.is-bad { background: var(--danger-soft); color: var(--danger-ink); }
+.ms-py svg { width: 16px; height: 16px; flex: none; }
+.ms-local { display: grid; gap: 16px; margin: 14px 0; padding: 0; list-style: none; }
+.ms-local > li { display: grid; gap: 8px; min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.ms-local .chip-row .btn small { opacity: 0.75; font-weight: 500; }
+.ms-local .muted { margin: 0; }
+.ms-local code { overflow-wrap: anywhere; }
+.ms-cmd {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  border-radius: 10px;
+  background: var(--code-bg);
+  color: var(--code-fg);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre;
+}
+.ms-out { width: 100%; min-height: 140px; resize: vertical; white-space: pre; overflow-x: auto; }
+.ms-file { position: relative; overflow: hidden; cursor: pointer; }
+.ms-file input[type='file'] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.ms-file:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ms-format summary { cursor: pointer; font-size: 13.5px; color: var(--muted); }
+.ms-format[open] summary { margin-bottom: 6px; color: var(--text); }
+.ms-format p, .ms-format ul { margin: 4px 0; font-size: 14px; line-height: 1.5; }
+.ms-format .code-block { border-radius: 10px; max-height: 420px; }
+.ms-complexity { display: grid; gap: 10px; margin: 14px 0; }

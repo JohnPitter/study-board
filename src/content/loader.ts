@@ -12,6 +12,8 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { contentLoaders } from './chunks';
 import { getDisciplineMeta } from './index';
 import { diffMeta, toMeta } from './meta';
+import { localize } from '../lib/langs';
+import { useLang } from '../lib/progress';
 import type { Discipline, Lesson, Phase } from './types';
 
 export type LoadState<T> =
@@ -119,11 +121,12 @@ function useLoadState<T>(key: string | undefined): LoadState<T> {
 export type Loaded = { status: 'ready'; discipline: Discipline; player: PlayerModule } | ContentState;
 
 /**
- * Trilha `id` + player, prontos para renderizar. Dispara o carregamento do que
+ * Trilha `id` (já na linguagem de estudo: ver `localize`) + player, prontos para renderizar. Dispara o carregamento do que
  * faltar; `retry` tenta de novo o que falhou.
  */
 export function useTrackPlayer(id: string | undefined): { state: Loaded; retry: () => void } {
   const track = useLoadState<Discipline>(id ? `trilha:${id}` : undefined);
+  const lang = useLang();
   const player = useLoadState<PlayerModule>(id ? 'player' : undefined);
   const start = useCallback(() => {
     if (!id) return;
@@ -135,7 +138,7 @@ export function useTrackPlayer(id: string | undefined): { state: Loaded; retry: 
   }, [id, start]);
 
   let state: Loaded;
-  if (track.status === 'ready' && player.status === 'ready') state = { status: 'ready', discipline: track.value, player: player.value };
+  if (track.status === 'ready' && player.status === 'ready') state = { status: 'ready', discipline: localize(track.value, lang), player: player.value };
   else if (track.status === 'error' || player.status === 'error') {
     const attempts = Math.max(track.status === 'error' ? track.attempts : 0, player.status === 'error' ? player.attempts : 0);
     state = { status: 'error', attempts };

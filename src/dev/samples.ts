@@ -313,6 +313,31 @@ export const questionSamples: Question[] = [
     answer: 3,
     explanation: 'A linha 3 substitui a soma em vez de acumular: deveria ser `soma ← soma + i`.',
   },
+  {
+    type: 'output',
+    prompt: 'O que este programa escreve? (a resposta muda com a linguagem)',
+    code: {
+      javascript: 'const a = "oi";\nconst b = "o" + "i";\nconsole.log(a === b, 7 / 2);',
+      python: 'a = "oi"\nb = "o" + "i"\nprint(a == b, 7 / 2)',
+      java: 'String a = "oi";\nString b = new String("oi");\nSystem.out.println(a.equals(b) + " " + 7 / 2);',
+      csharp: 'string a = "oi";\nstring b = "o" + "i";\nConsole.WriteLine($"{a == b} {7 / 2}");',
+    },
+    answer: { javascript: 'true 3.5', python: 'True 3.5', java: 'true 3', csharp: 'True 3' },
+    explanation:
+      'Em {{js=JavaScript, `===` compara o texto e `7 / 2` dá 3.5 | py=Python, `==` compara o texto, `True` tem maiúscula e `/` sempre dá decimal (3.5) | java=Java, texto se compara com `equals` (com `==` daria false aqui) e `7 / 2` entre inteiros dá 3 | cs=C#, `==` compara o texto das strings, `bool` imprime `True` e `7 / 2` entre inteiros dá 3}}.',
+  },
+  {
+    type: 'bugline',
+    prompt: 'A função deveria calcular a média de dois números. Em qual linha está o bug?',
+    code: {
+      javascript: 'function media(a, b) {\n  const soma = a + b;\n  return soma / 3;\n}',
+      python: 'def media(a, b):\n    soma = a + b\n    return soma / 3',
+      java: 'static double media(double a, double b) {\n    double soma = a + b;\n    return soma / 3;\n}',
+      csharp: 'static double Media(double a, double b)\n{\n    double soma = a + b;\n    return soma / 3;\n}',
+    },
+    answer: { javascript: 3, python: 3, java: 3, csharp: 4 },
+    explanation: 'A média de dois números divide a soma por 2, não por 3. (Em C# a chave `{` fica na própria linha, então o bug cai na linha 4.)',
+  },
   abertaSample,
   cenarioSample,
 ];

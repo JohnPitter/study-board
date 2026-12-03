@@ -136,6 +136,13 @@ export const mission: AiMission = {
         desempChave: desempate === 'chegada' ? 'chegou primeiro' : 'mais curta',
         desempAlt: desempate === 'chegada' ? 'menor chegada' : 'menor duracao',
         chaveJs: desempate === 'chegada' ? '[S * t[3], t[1], t[0]]' : '[S * t[3], t[2], t[1], t[0]]',
+        // Referências em Python/Java/C#: a mesma chave de urgência (o desempate pela duração vira 0 quando não vale).
+        desempPy: desempate === 'curta' ? 'x[2]' : '0',
+        desempCs: desempate === 'curta' ? 'x.Duracao' : '0',
+        ordemJava:
+          desempate === 'curta'
+            ? 'Comparator.comparingInt((Tarefa x) -> S * x.prioridade()).thenComparingInt(Tarefa::duracao).thenComparingInt(Tarefa::chegada).thenComparingInt(Tarefa::id)'
+            : 'Comparator.comparingInt((Tarefa x) -> S * x.prioridade()).thenComparingInt(Tarefa::chegada).thenComparingInt(Tarefa::id)',
         maxN,
         bilhoes: (maxN * maxN) / 2 / 1e9,
         agingA,
@@ -263,16 +270,191 @@ export const mission: AiMission = {
 
   result: {
     kind: 'code',
-    functionName: 'agendar',
-    signature: 'agendar(tarefas)',
-    starter: [
-      '// Cole aqui o código final, em JavaScript puro.',
-      'function agendar(tarefas) {',
-      '  const saida = [];',
-      '  // ...',
-      '  return saida;',
-      '}',
-    ].join('\n'),
+    functionName: { javascript: 'agendar', python: 'agendar', java: 'agendar', csharp: 'Agendar' },
+    signature: {
+      javascript: 'agendar(tarefas)',
+      python: 'agendar(tarefas: list[list[int]]) -> list[list[int]]',
+      java: 'static List<Execucao> agendar(List<Tarefa> tarefas)',
+      csharp: 'static List<(int Id, long Inicio)> Agendar(List<Tarefa> tarefas)',
+    },
+    starter: {
+      javascript: [
+        '// Cole aqui o código final, em JavaScript puro.',
+        'function agendar(tarefas) {',
+        '  const saida = [];',
+        '  // ...',
+        '  return saida;',
+        '}',
+      ].join('\n'),
+      python: [
+        '# Cole aqui o código final, em Python. Cada tarefa é [id, chegada, duracao, prioridade].',
+        'def agendar(tarefas):',
+        '    saida = []  # [id, inicio] na ordem de execução',
+        '    # ...',
+        '    return saida',
+      ].join('\n'),
+      java: [
+        '// Cole aqui o método final, em Java. O esqueleto já define:',
+        '//   record Tarefa(int id, int chegada, int duracao, int prioridade)',
+        '//   record Execucao(int id, long inicio)',
+        'static List<Execucao> agendar(List<Tarefa> tarefas) {',
+        '    List<Execucao> saida = new ArrayList<>();',
+        '    // ...',
+        '    return saida;',
+        '}',
+      ].join('\n'),
+      csharp: [
+        '// Cole aqui o método final, em C#. O esqueleto já define:',
+        '//   record Tarefa(int Id, int Chegada, int Duracao, int Prioridade)',
+        'static List<(int Id, long Inicio)> Agendar(List<Tarefa> tarefas)',
+        '{',
+        '    var saida = new List<(int Id, long Inicio)>();',
+        '    // ...',
+        '    return saida;',
+        '}',
+      ].join('\n'),
+    },
+    local: {
+      input: ['uma linha com `n`, o número de tarefas;', '`n` linhas `id chegada duracao prioridade` (inteiros separados por espaço), fora de ordem.'],
+      output: ['os pares `id:inicio` na ordem de execução, separados por espaço (ex.: `3:0 1:4 2:7`); sem tarefas: `-`.'],
+      encodeCase: (_p, args) => {
+        const ts = args[0] as Tarefa[];
+        return [String(ts.length), ...ts.map((t) => t.join(' '))];
+      },
+      encodeResult: (_p, result) => {
+        const r = (result ?? []) as number[][];
+        return r.length === 0 ? '-' : r.map((e) => `${e[0]}:${e[1]}`).join(' ');
+      },
+      main: {
+        javascript: String.raw`const fs = require('fs');
+
+@@FUNCAO@@
+
+// Lê o arquivo passado como argumento (ou a entrada padrão) e imprime uma linha por caso.
+const linhas = fs.readFileSync(process.argv[2] ?? 0, 'utf8').replace(/^﻿/, '').split(/\r?\n/);
+let pos = 0;
+const casos = Number(linhas[pos++]);
+const saida = [];
+for (let c = 0; c < casos; c++) {
+  const n = Number(linhas[pos++]);
+  const tarefas = [];
+  for (let i = 0; i < n; i++) tarefas.push(linhas[pos++].trim().split(/\s+/).map(Number));
+  const ordem = agendar(tarefas);
+  saida.push(ordem.length === 0 ? '-' : ordem.map((e) => e[0] + ':' + e[1]).join(' '));
+}
+console.log(saida.join('\n'));
+`,
+        python: String.raw`import sys
+
+@@FUNCAO@@
+
+
+def main():
+    # Lê o arquivo passado como argumento (ou a entrada padrão) e imprime uma linha por caso.
+    if len(sys.argv) > 1:
+        with open(sys.argv[1], encoding="utf-8-sig") as f:
+            texto = f.read()
+    else:
+        sys.stdin.reconfigure(encoding="utf-8-sig")
+        texto = sys.stdin.read()
+    linhas = iter(texto.split("\n"))
+    saida = []
+    for _ in range(int(next(linhas))):
+        n = int(next(linhas))
+        tarefas = [list(map(int, next(linhas).split())) for _ in range(n)]
+        ordem = agendar(tarefas)
+        saida.append(" ".join(f"{e[0]}:{e[1]}" for e in ordem) if ordem else "-")
+    print("\n".join(saida))
+
+
+main()
+`,
+        java: String.raw`import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+
+public class Main {
+
+    record Tarefa(int id, int chegada, int duracao, int prioridade) {}
+    record Execucao(int id, long inicio) {}
+
+    @@FUNCAO@@
+
+    // Lê o arquivo passado como argumento (ou a entrada padrão) e imprime uma linha por caso.
+    public static void main(String[] args) throws IOException {
+        InputStream fonte = args.length > 0 ? new FileInputStream(args[0]) : System.in;
+        BufferedReader in = new BufferedReader(new InputStreamReader(fonte, StandardCharsets.UTF_8));
+        StringBuilder saida = new StringBuilder();
+        int casos = Integer.parseInt(in.readLine().replace("﻿", "").trim());
+        for (int c = 0; c < casos; c++) {
+            int n = Integer.parseInt(in.readLine().trim());
+            List<Tarefa> tarefas = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) {
+                StringTokenizer st = new StringTokenizer(in.readLine());
+                tarefas.add(new Tarefa(Integer.parseInt(st.nextToken()), Integer.parseInt(st.nextToken()), Integer.parseInt(st.nextToken()), Integer.parseInt(st.nextToken())));
+            }
+            List<Execucao> ordem = agendar(tarefas);
+            if (ordem.isEmpty()) saida.append('-');
+            for (int i = 0; i < ordem.size(); i++) {
+                if (i > 0) saida.append(' ');
+                saida.append(ordem.get(i).id()).append(':').append(ordem.get(i).inicio());
+            }
+            saida.append('\n');
+        }
+        System.out.print(saida);
+    }
+}
+`,
+        csharp: String.raw`using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+public record Tarefa(int Id, int Chegada, int Duracao, int Prioridade);
+
+public static class Program
+{
+    @@FUNCAO@@
+
+    // Lê o arquivo passado como argumento (ou a entrada padrão) e imprime uma linha por caso.
+    public static void Main(string[] args)
+    {
+        string texto = args.Length > 0 ? File.ReadAllText(args[0], Encoding.UTF8) : Console.In.ReadToEnd();
+        string[] linhas = texto.TrimStart('﻿').Replace("\r", "").Split('\n');
+        int pos = 0;
+        int casos = int.Parse(linhas[pos++].Trim());
+        var saida = new StringBuilder();
+        for (int c = 0; c < casos; c++)
+        {
+            int n = int.Parse(linhas[pos++].Trim());
+            var tarefas = new List<Tarefa>(n);
+            for (int i = 0; i < n; i++)
+            {
+                int[] v = linhas[pos++].Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray();
+                tarefas.Add(new Tarefa(v[0], v[1], v[2], v[3]));
+            }
+            var ordem = Agendar(tarefas);
+            saida.Append(ordem.Count == 0 ? "-" : string.Join(" ", ordem.Select(e => e.Id + ":" + e.Inicio))).Append('\n');
+        }
+        Console.Write(saida);
+    }
+}
+`,
+      },
+      complexity: (p) => ({
+        type: 'mcq',
+        prompt: `O caso "grande" tem dezenas de milhares de tarefas (até ${num(p, 'maxN').toLocaleString('pt-BR')}), e a fila de pendentes passa da metade delas quase o tempo todo. No modo local o app não mede o tempo do seu computador: qual custo a solução precisa ter para esse caso terminar rápido?`,
+        options: [
+          'O(n log n): ordenar por chegada uma vez e guardar as prontas numa heap (fila de prioridade)',
+          'O(n²): a cada escolha, percorrer todas as pendentes atrás da mais urgente',
+          'O(n² log n): reordenar a lista de pendentes a cada tarefa escolhida',
+          'O(n): uma passada só, sem ordenar nada, resolve qualquer ordem de chegada',
+        ],
+        answer: 0,
+        explanation: 'Com a fila de pendentes do tamanho de n/2, varrer tudo a cada escolha dá ~n²/2 comparações (bilhões, no caso grande). A heap tira a mais urgente em O(log n): n escolhas custam O(n log n). Sem ordenar não dá: a ordem depende da chegada e da prioridade.',
+      }),
+    },
     tags: [
       { id: 'exemplo', hint: 'Exemplo pequeno e misto: prioridades, uma chegada no meio e uma pausa.' },
       { id: 'vazia', hint: 'Nenhuma tarefa.' },
@@ -361,7 +543,8 @@ export const mission: AiMission = {
       return null;
     },
     solve: (p, args) => agendar(p, args[0] as Tarefa[]),
-    reference: [
+    reference: {
+      javascript: [
       'function agendar(tarefas) {',
       '  const S = {prioSinal}; // 1 se o menor número é o mais urgente; -1 se o maior',
       '  const chave = (t) => {chaveJs};',
@@ -413,6 +596,74 @@ export const mission: AiMission = {
       '  return saida;',
       '}',
     ].join('\n'),
+      python: [
+        'import heapq',
+        '',
+        '',
+        'def agendar(tarefas):',
+        '    S = {prioSinal}  # 1 se o menor número é o mais urgente; -1 se o maior',
+        '    por_chegada = sorted(tarefas, key=lambda t: (t[1], t[0]))  # ordena UMA vez, numa cópia',
+        '    prontas = []  # heap de (chave de urgência, tarefa)',
+        '    saida = []',
+        '    i, t = 0, 0',
+        '    while i < len(por_chegada) or prontas:',
+        '        if not prontas and t < por_chegada[i][1]:',
+        '            t = por_chegada[i][1]',
+        '        while i < len(por_chegada) and por_chegada[i][1] <= t:',
+        '            x = por_chegada[i]',
+        '            heapq.heappush(prontas, ((S * x[3], {desempPy}, x[1], x[0]), x))',
+        '            i += 1',
+        '        _, x = heapq.heappop(prontas)',
+        '        saida.append([x[0], t])',
+        '        t += x[2]',
+        '    return saida',
+      ].join('\n'),
+      java: [
+        'static List<Execucao> agendar(List<Tarefa> tarefas) {',
+        '    final int S = {prioSinal}; // 1 se o menor número é o mais urgente; -1 se o maior',
+        '    // Heap (fila de prioridade) das tarefas prontas, na ordem de urgência da semente.',
+        '    PriorityQueue<Tarefa> prontas = new PriorityQueue<>({ordemJava});',
+        '    List<Tarefa> porChegada = new ArrayList<>(tarefas);',
+        '    porChegada.sort(Comparator.comparingInt(Tarefa::chegada).thenComparingInt(Tarefa::id));',
+        '    List<Execucao> saida = new ArrayList<>();',
+        '    int i = 0;',
+        '    long t = 0;',
+        '    while (i < porChegada.size() || !prontas.isEmpty()) {',
+        '        if (prontas.isEmpty() && t < porChegada.get(i).chegada()) t = porChegada.get(i).chegada();',
+        '        while (i < porChegada.size() && porChegada.get(i).chegada() <= t) prontas.add(porChegada.get(i++));',
+        '        Tarefa x = prontas.poll();',
+        '        saida.add(new Execucao(x.id(), t));',
+        '        t += x.duracao();',
+        '    }',
+        '    return saida;',
+        '}',
+      ].join('\n'),
+      csharp: [
+        'static List<(int Id, long Inicio)> Agendar(List<Tarefa> tarefas)',
+        '{',
+        '    const int S = {prioSinal}; // 1 se o menor número é o mais urgente; -1 se o maior',
+        '    // Heap (fila de prioridade) das prontas; a prioridade é a chave de urgência da semente.',
+        '    var prontas = new PriorityQueue<Tarefa, (int, int, int, int)>();',
+        '    var porChegada = tarefas.OrderBy(x => x.Chegada).ThenBy(x => x.Id).ToList();',
+        '    var saida = new List<(int Id, long Inicio)>();',
+        '    int i = 0;',
+        '    long t = 0;',
+        '    while (i < porChegada.Count || prontas.Count > 0)',
+        '    {',
+        '        if (prontas.Count == 0 && t < porChegada[i].Chegada) t = porChegada[i].Chegada;',
+        '        while (i < porChegada.Count && porChegada[i].Chegada <= t)',
+        '        {',
+        '            var x = porChegada[i++];',
+        '            prontas.Enqueue(x, (S * x.Prioridade, {desempCs}, x.Chegada, x.Id));',
+        '        }',
+        '        var tarefa = prontas.Dequeue();',
+        '        saida.Add((tarefa.Id, t));',
+        '        t += tarefa.Duracao;',
+        '    }',
+        '    return saida;',
+        '}',
+      ].join('\n'),
+    },
     // Varredura O(n²) CORRETA e enxuta (sem alocar nada por comparação): acerta tudo, mas estoura o tempo
     // no caso grande. O validador confere as duas coisas em algumas sementes.
     slowReference: [

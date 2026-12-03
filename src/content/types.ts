@@ -16,7 +16,45 @@
  *
  * Os textos (`body`, `explanation`, `callout.text`, `prompt`, `summary`...)
  * aceitam marcação inline mínima: `**negrito**` e `` `código` ``.
+ *
+ * CÓDIGO EM 4 LINGUAGENS: o aluno escolhe JavaScript, Python, Java ou C#.
+ * - Campos de código (`code`, `highlight`, `vars`, `answer` de output/bugline...) aceitam
+ *   `PerLang<T>`: o valor puro OU `{ javascript, python, java, csharp }`.
+ * - QUALQUER texto aceita o marcador inline `{{js=… | py=… | java=… | cs=…}}`, trocado pela
+ *   versão da linguagem escolhida (ex.: "mostre com {{js=`console.log` | py=`print` | java=`System.out.println` | cs=`Console.WriteLine`}}").
+ *   Exceção: títulos e resumos de trilha/fase/lição (vão para o manifesto) não aceitam marcador.
  */
+
+/* ------------------------------------------------------------------ */
+/* Linguagens (código em 4 linguagens — ver CONTENT_GUIDE.md)           */
+/* ------------------------------------------------------------------ */
+
+/** Linguagem que o aluno escolhe para estudar. */
+export type CodeLang = 'javascript' | 'python' | 'java' | 'csharp';
+
+/**
+ * Valor que pode variar por linguagem: o valor puro (vale para todas) OU um objeto
+ * com uma chave por linguagem (`{ javascript, python, java, csharp }`). Quando falta a
+ * linguagem escolhida, o app usa `javascript` (obrigatória no objeto) e mostra o selo
+ * "exemplo em JavaScript". Ex.: `answer: { javascript: 'true', python: 'True', java: 'true', csharp: 'True' }`.
+ */
+export type PerLang<T> = T | Partial<Record<CodeLang, T>>;
+
+/** Código por linguagem. `string` puro = código legado (ver `SourceLang`). */
+export type CodeByLang = PerLang<string>;
+
+/**
+ * Linguagem de um `code` em texto puro (legado). `'pseudo'`, `'sql'` e `'text'` são
+ * NEUTROS (não precisam de tradução); `'js'`/`'ts'` são JavaScript e contam como
+ * "tradução pendente". Sem o campo, o app deduz pelo conteúdo.
+ */
+export type SourceLang = 'pseudo' | 'js' | 'ts' | 'python' | 'sql' | 'text';
+
+/**
+ * Preenchidos pelo app ao resolver a linguagem (NÃO escreva no conteúdo): a linguagem
+ * exibida e se ela é o fallback em JavaScript.
+ */
+export type ResolvedLang = { shownLang?: CodeLang; langFallback?: boolean };
 
 /* ------------------------------------------------------------------ */
 /* Estrutura                                                           */
@@ -171,11 +209,17 @@ type QuestionBase = {
   explanation: string;
 };
 
+/** Campos de código comuns às questões que mostram código. */
+type QuestionCode = ResolvedLang & {
+  /** Linguagem do `code` legado em texto puro (opcional; o app deduz). Ignorado quando `code` é por linguagem. */
+  lang?: SourceLang;
+};
+
 /** Múltipla escolha com UMA resposta certa. */
-export type McqQuestion = QuestionBase & {
+export type McqQuestion = QuestionBase & QuestionCode & {
   type: 'mcq';
   /** Trecho de código opcional exibido acima das opções. */
-  code?: string;
+  code?: CodeByLang;
   /** 2 a 6 opções. */
   options: string[];
   /** Índice 0-based da opção correta. */
@@ -183,10 +227,10 @@ export type McqQuestion = QuestionBase & {
 };
 
 /** Múltipla escolha com VÁRIAS respostas certas (o aluno marca todas). */
-export type MultiQuestion = QuestionBase & {
+export type MultiQuestion = QuestionBase & QuestionCode & {
   type: 'multi';
   /** Trecho de código opcional. */
-  code?: string;
+  code?: CodeByLang;
   /** 3 a 6 opções. */
   options: string[];
   /** Índices 0-based de TODAS as opções corretas (≥ 1, sem repetição). */
@@ -194,19 +238,23 @@ export type MultiQuestion = QuestionBase & {
 };
 
 /** "Qual é a saída?" — o aluno digita o resultado. */
-export type OutputQuestion = QuestionBase & {
+export type OutputQuestion = QuestionBase & QuestionCode & {
   type: 'output';
-  /** Código cujo resultado deve ser previsto. */
-  code: string;
   /**
-   * Resposta esperada. A comparação é normalizada: trim, espaços colapsados
+   * Código cujo resultado deve ser previsto. Por linguagem: cada versão é um trecho
+   * que o `npm run verify-langs` roda de verdade (ver CONTENT_GUIDE, "Código em 4 linguagens").
+   */
+  code: CodeByLang;
+  /**
+   * Resposta esperada (a saída EXATA do programa; pode variar por linguagem, ex.:
+   * `True` em Python e C#, `true` em JS/Java). A comparação é normalizada: trim, espaços colapsados
    * e sem diferenciar maiúsculas/minúsculas; um par de aspas (' " `) envolvendo
    * a resposta digitada é ignorado; vírgula e ponto decimal são equivalentes
    * só quando os dois lados são número puro ("0,01" == "0.01"; listas como "1,9" não).
    */
-  answer: string;
-  /** Outras grafias aceitas (mesma normalização). */
-  accept?: string[];
+  answer: PerLang<string>;
+  /** Outras grafias aceitas (mesma normalização). Pode variar por linguagem. */
+  accept?: PerLang<string[]>;
 };
 
 /** Ordenar passos/itens. */
@@ -231,12 +279,12 @@ export type NumericQuestion = QuestionBase & {
 };
 
 /** "Em qual linha está o bug?" — o aluno clica na linha. */
-export type BuglineQuestion = QuestionBase & {
+export type BuglineQuestion = QuestionBase & QuestionCode & {
   type: 'bugline';
-  /** Código com exatamente um bug. */
-  code: string;
-  /** Número da linha (1-based) que contém o bug. */
-  answer: number;
+  /** Código com exatamente um bug (por linguagem, se quiser). */
+  code: CodeByLang;
+  /** Número da linha (1-based) que contém o bug. Varia por linguagem quando as versões têm alturas diferentes. */
+  answer: PerLang<number>;
 };
 
 /** Um critério observável da rubrica de uma questão `aberta`. */
@@ -252,12 +300,12 @@ export type RubricCriterion = {
  * resposta de referência e marca quais critérios a resposta DELE atendeu.
  * Conta como acerto se marcar ≥ `passCriteria`.
  */
-export type OpenQuestion = QuestionBase & {
+export type OpenQuestion = QuestionBase & QuestionCode & {
   type: 'aberta';
   /** Parágrafos de cenário exibidos acima do enunciado (opcional). */
   context?: string[];
   /** Trecho de código opcional. */
-  code?: string;
+  code?: CodeByLang;
   /** Texto de exemplo dentro da caixa vazia. */
   placeholder?: string;
   /** Mínimo de caracteres (sem espaços nas pontas) para liberar "Responder". Padrão: 80. */
@@ -429,8 +477,8 @@ export type FlowTag = {
 export type FlowPanel = {
   /** Título curto (ex.: `'A promessa'`). */
   title: string;
-  /** Linhas exibidas em fonte mono (até ~8 linhas, ~44 colunas). */
-  lines: string[];
+  /** Linhas exibidas em fonte mono (até ~8 linhas, ~44 colunas). Podem variar por linguagem. */
+  lines: PerLang<string[]>;
   /** Linhas destacadas, 1-based. */
   highlight?: number[];
   /** Ícone lucide opcional. Padrão: `braces`. */
@@ -466,21 +514,27 @@ export type FlowVisual = {
 };
 
 /** Bloco de código com memória e console opcionais (ótimo para "executar" passo a passo). */
-export type CodeVisual = {
+export type CodeVisual = ResolvedLang & {
   type: 'code';
-  /** Linguagem para colorir: `'pseudo'` (padrão), `'js'`, `'ts'`, `'python'`, `'sql'`, `'text'`. */
-  lang?: 'pseudo' | 'js' | 'ts' | 'python' | 'sql' | 'text';
-  /** Código-fonte. Até ~18 linhas e ~60 colunas para caber no palco. */
-  code: string;
-  /** Linhas (1-based) destacadas — ex.: a linha "executando agora". */
-  highlight?: number[];
-  /** Tabela "Memória" com variáveis. `changed` destaca o valor que acabou de mudar. */
-  vars?: { name: string; value: string; changed?: boolean }[];
-  /** Linhas do "Console" (saída do programa até aqui). */
-  output?: string[];
+  /**
+   * Linguagem do `code` em texto puro: `'pseudo'` (padrão), `'js'`, `'ts'`, `'python'`, `'sql'`, `'text'`.
+   * Ignorado quando `code` é por linguagem (aí vale a linguagem escolhida pelo aluno).
+   */
+  lang?: SourceLang;
+  /** Código-fonte (texto puro ou por linguagem). Até ~18 linhas e ~60 colunas para caber no palco. */
+  code: CodeByLang;
+  /** Linhas (1-based) destacadas — ex.: a linha "executando agora". Por linguagem se as alturas diferem. */
+  highlight?: PerLang<number[]>;
+  /** Tabela "Memória" com variáveis. `changed` destaca o valor que acabou de mudar. Por linguagem (ex.: snake_case em Python). */
+  vars?: PerLang<CodeVar[]>;
+  /** Linhas do "Console" (saída do programa até aqui). Por linguagem (ex.: `True`/`true`). */
+  output?: PerLang<string[]>;
   /** Nota curta abaixo do código. */
-  note?: string;
+  note?: PerLang<string>;
 };
+
+/** Uma variável da tabela "Memória" do visual `code`. */
+export type CodeVar = { name: string; value: string; changed?: boolean };
 
 /** Estado visual de uma célula de array. */
 export type CellState = 'default' | 'active' | 'done' | 'dim' | 'match';
@@ -714,15 +768,49 @@ export type MissionTestTag = {
   hint: string;
 };
 
+/**
+ * "Modo local" de uma missão de código (Java e C# sempre; JS e Python como opção): o app gera,
+ * pela semente, um ARQUIVO DE ENTRADA com os casos (sem as respostas); o aluno roda o próprio
+ * programa passando o caminho do arquivo (ou `< entrada.txt`) e cola/envia a saída; o app compara linha a linha com o oráculo.
+ *
+ * Formato do arquivo: linha 1 = nº de casos; depois, para cada caso, as linhas de `encodeCase`.
+ * Formato da saída: UMA linha por caso, na ordem, = `encodeResult(solve(...))`. A comparação
+ * ignora espaços nas pontas e espaços repetidos.
+ */
+export type MissionLocalSpec = {
+  /** Explica o formato de cada caso no arquivo de entrada (parágrafos; aceita `código`). */
+  input: string[];
+  /** Explica o formato da linha de saída de cada caso. */
+  output: string[];
+  /** Linhas do arquivo que representam UM caso (sem o cabeçalho com o nº de casos). */
+  encodeCase: (p: MissionParams, args: unknown[]) => string[];
+  /** A linha de saída esperada para um resultado do oráculo (`solve`) do caso `args`. Sem quebra de linha. */
+  encodeResult: (p: MissionParams, result: unknown, args: unknown[]) => string;
+  /**
+   * Programa COMPLETO por linguagem (lê a entrada, chama a função, imprime a saída), com a
+   * linha `@@FUNCAO@@` onde entra a função (o esqueleto `starter` ou a solução do aluno).
+   * É o que o aluno baixa para rodar localmente. Modelo (`{chave}`).
+   */
+  main: PerLang<MissionTemplate>;
+  /**
+   * Missões que cobram desempenho no navegador: no modo local o tempo não é medido, então
+   * esta pergunta objetiva sobre a complexidade (ligada ao caso grande) substitui a armadilha.
+   * A etapa só passa com 100% dos casos E esta questão certa.
+   */
+  complexity?: (p: MissionParams) => McqQuestion;
+};
+
 /** Resultado verificado de uma missão com CÓDIGO (JS rodado num Web Worker contra testes ocultos). */
-export type MissionCodeResult = {
+export type MissionCodeResult = ResolvedLang & {
   kind: 'code';
-  /** Nome da função que o aluno entrega. Ex.: `'racharConta'`. */
-  functionName: string;
-  /** Assinatura exibida e copiada. Ex.: `'racharConta(pessoas, totalCentavos, aniversariante)'`. */
-  signature: string;
-  /** Texto inicial do editor (modelo). */
-  starter: MissionTemplate;
+  /** Nome da função que o aluno entrega, por linguagem. Ex.: `{ javascript: 'racharConta', python: 'rachar_conta', … }`. */
+  functionName: PerLang<string>;
+  /** Assinatura exibida e copiada, por linguagem. Ex.: `'racharConta(pessoas, totalCentavos, aniversariante)'`. */
+  signature: PerLang<string>;
+  /** Texto inicial do editor (modelo), por linguagem: só a função (o `local.main` embrulha). */
+  starter: PerLang<MissionTemplate>;
+  /** Modo local (arquivo de entrada + saída colada). Obrigatório para Java/C#. */
+  local?: MissionLocalSpec;
   /** Tipos de caso (com a dica de falha). Todo tipo precisa aparecer nos testes de toda semente. */
   tags: MissionTestTag[];
   /** Gera os testes ocultos (determinístico para a mesma semente). Inclua os casos de borda. */
@@ -732,18 +820,21 @@ export type MissionCodeResult = {
   /** Oráculo em TS: a saída esperada de cada caso. Nunca enviado ao worker. */
   solve: (p: MissionParams, args: unknown[]) => unknown;
   /**
-   * Solução de referência em JS (modelo). SÓ para o validador: precisa passar em 100%
-   * dos testes ocultos para várias sementes. Nunca é exibida.
+   * Solução de referência (modelo), por linguagem. SÓ para os verificadores: a de JS precisa
+   * passar em 100% dos testes ocultos (`npm run validate`); as outras rodam no
+   * `npm run verify-langs` (Python no harness do Pyodide; Java/C# pelo modo local). Nunca é exibida.
    */
-  reference: MissionTemplate;
+  reference: PerLang<MissionTemplate>;
   /**
    * Opcional: solução CORRETA, mas lenta (ex.: varredura O(n²)), em JS (modelo). SÓ para o
    * validador, que exige, em poucas sementes, que ela acerte todos os casos pequenos e
    * estoure o tempo na suíte completa: prova que o teste grande cobra a complexidade.
    */
   slowReference?: MissionTemplate;
-  /** Tempo máximo da execução de todos os testes, em ms. Padrão: 2000. */
+  /** Tempo máximo da execução de todos os testes em JS, em ms. Padrão: 2000. */
   timeoutMs?: number;
+  /** Tempo máximo em Python (Pyodide), em ms. Padrão: 5 × `timeoutMs`. */
+  pythonTimeoutMs?: number;
 };
 
 /** Resultado verificado de uma missão SEM código (números e escolhas estruturais). */
@@ -779,8 +870,8 @@ export type PlantedErrorKind = 'alucinacao' | 'complexidade' | 'borda' | 'tradeo
 
 /** Um erro plantado numa linha da resposta da IA. */
 export type PlantedError = {
-  /** Linha (1-based) da resposta da IA que contém o erro. */
-  line: number;
+  /** Linha (1-based) da resposta da IA que contém o erro (por linguagem, quando `lines` é por linguagem). */
+  line: PerLang<number>;
   kind: PlantedErrorKind;
   /** Por que está errado (mostrado depois que o aluno entrega a revisão). Aceita `{chave}`. */
   why: MissionTemplate;
@@ -789,13 +880,16 @@ export type PlantedError = {
 };
 
 /** "Resposta de IA" plausível, com erros plantados, para o aluno revisar. */
-export type MissionAiAnswer = {
+export type MissionAiAnswer = ResolvedLang & {
   /** Fala inicial da "IA" (modelo). Ex.: `'Claro! Aqui está a função...'`. */
   intro: MissionTemplate;
-  /** `'js'` = código (também é rodado contra os testes ocultos pelo validador); `'text'` = afirmações. */
+  /**
+   * `'js'` = código (a versão em JavaScript também é rodada contra os testes ocultos pelo
+   * validador; as outras linguagens são exibidas na linguagem do aluno); `'text'` = afirmações.
+   */
   lang: 'js' | 'text';
-  /** Linhas (modelos). A quantidade NÃO pode depender da semente. */
-  lines: MissionTemplate[];
+  /** Linhas (modelos), por linguagem se for código. A quantidade NÃO pode depender da semente. */
+  lines: PerLang<MissionTemplate[]>;
   /** 2 a 6 erros plantados, em linhas diferentes. */
   errors: PlantedError[];
 };

@@ -16,6 +16,8 @@ import { manifest } from '../src/content/manifest.generated';
 import { diffMeta, toMeta } from '../src/content/meta';
 import type { Discipline } from '../src/content/types';
 import { validateContent, type CodeRunner, type Issue, type MissionStats } from '../src/content/validate';
+import { langGaps, summarizeGaps, type LangGap } from '../src/content/langCheck';
+import { LANG_ALLOW, STRICT_LANGS_DEFAULT } from '../src/content/langs-config';
 import { questionSamples, visualSamples } from '../src/dev/samples';
 import { iconNames } from '../src/ui/icons';
 
@@ -39,7 +41,7 @@ const samples: Discipline = {
         objectives: ['conferir'],
         steps: [{ title: s.title, kind: 'exemplo' as const, body: ['x'], visual: s.visual }],
       })),
-      challenge: { title: 'Amostras', intro: 'x', questions: [...questionSamples, ...questionSamples].slice(0, 8) },
+      challenge: { title: 'Amostras', intro: 'x', questions: [...questionSamples, ...questionSamples].slice(0, Math.max(8, questionSamples.length)) },
     },
   ],
 };
@@ -127,6 +129,22 @@ if (loaderIds !== manifestIds) {
   issues.push({ level: 'error', where: 'chunks.ts', message: `loaders (${loaderIds}) ≠ trilhas do manifesto (${manifestIds})` });
 }
 
+// Cobertura de linguagens: aviso por trilha/fase; `--strict-langs` (ou STRICT_LANGS_DEFAULT) vira erro.
+const argv = process.argv.slice(2);
+const strictLangs = argv.includes('--strict-langs') || (STRICT_LANGS_DEFAULT && !argv.includes('--no-strict-langs'));
+const gaps = langGaps(disciplines, LANG_ALLOW);
+const pending = gaps.filter((g) => g.kind !== 'pseudo');
+reportLangs(gaps, strictLangs, argv.includes('--langs-list'));
+if (strictLangs) {
+  for (const g of pending) issues.push({ level: 'error', where: g.where, message: `sem tradução (${g.kind === 'code' ? 'código' : 'texto'}; falta ${g.missing.join(', ')}): ${g.sample}` });
+} else if (pending.length) {
+  issues.push({
+    level: 'warning',
+    where: 'linguagens',
+    message: `${pending.length} itens sem tradução por linguagem (contagem acima; lista com --langs-list; --strict-langs falha)`,
+  });
+}
+
 const errors = issues.filter((i) => i.level === 'error');
 const warnings = issues.filter((i) => i.level === 'warning');
 
@@ -161,4 +179,27 @@ console.log(
 );
 console.log(errors.length ? `✗ ${errors.length} erro(s), ${warnings.length} aviso(s)` : `✓ conteúdo válido (${warnings.length} aviso(s))`);
 process.exit(errors.length ? 1 : 0);
+}
+
+/** Tabela "itens sem tradução por linguagem", por trilha e fase. */
+function reportLangs(gaps: LangGap[], strict: boolean, list: boolean) {
+  const sum = summarizeGaps(gaps);
+  const order = disciplines.map((d) => d.id);
+  console.log(`\nTradução por linguagem (JS → Python/Java/C#)${strict ? ' [estrito]' : ''}: código pendente · texto candidato · pseudocódigo (neutro, opcional)`);
+  let tc = 0;
+  let tt = 0;
+  let tp = 0;
+  for (const id of order) {
+    const phases = sum.get(id);
+    const d = disciplines.find((x) => x.id === id)!;
+    const ids = [...d.phases.map((p) => p.id), 'missão'];
+    const rows = ids.map((pid) => ({ pid, c: phases?.get(pid) ?? { code: 0, text: 0, pseudo: 0 } }));
+    const c = rows.reduce((n, r) => n + r.c.code, 0);
+    const t = rows.reduce((n, r) => n + r.c.text, 0);
+    const p = rows.reduce((n, r) => n + r.c.pseudo, 0);
+    tc += c; tt += t; tp += p;
+    console.log(`  ${id.padEnd(18)} código ${String(c).padStart(3)} · texto ${String(t).padStart(3)} · pseudo ${String(p).padStart(3)}   ${rows.filter((r) => r.c.code + r.c.text + r.c.pseudo > 0).map((r) => `${r.pid.replace(`${id}-`, '')}: ${r.c.code}/${r.c.text}/${r.c.pseudo}`).join('  ')}`);
+  }
+  console.log(`  ${'TOTAL'.padEnd(18)} código ${String(tc).padStart(3)} · texto ${String(tt).padStart(3)} · pseudo ${String(tp).padStart(3)}`);
+  if (list) for (const g of gaps) console.log(`    [${g.kind}] ${g.where}${g.missing.length ? ` (falta ${g.missing.join(', ')})` : ''}: ${g.sample}`);
 }

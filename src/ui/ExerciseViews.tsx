@@ -11,7 +11,8 @@ import {
 import type { OpenQuestion, ScenarioQuestion, Visual } from '../content/types';
 import { cleanMet, minCharsOf, passCriteriaOf, scenarioRange, walkScenario } from '../lib/exercises';
 import type { AnswerValue, OpenAnswer, ScenarioAnswer } from '../lib/text';
-import { CodeBlock } from './highlight';
+import { QuestionCode } from './highlight';
+import { useLang } from '../lib/progress';
 import { renderInline } from './RichText';
 import { MiniStage } from './visuals/Stage';
 import '../styles/exercises.css';
@@ -46,6 +47,7 @@ const plural = (n: number, s: string, p = `${s}s`) => `${n} ${n === 1 ? s : p}`;
 type OpenStage = 'writing' | 'assessing' | 'done';
 
 export function OpenView({ question: q, onAnswered, compact, initial, retryable }: CommonProps & { question: OpenQuestion }) {
+  const lang = useLang();
   const init = initial?.type === 'aberta' ? initial : undefined;
   const [text, setText] = useState(init?.text ?? '');
   const [met, setMet] = useState<number[]>(init ? cleanMet(q, init.met) : []);
@@ -105,7 +107,7 @@ export function OpenView({ question: q, onAnswered, compact, initial, retryable 
       <div className="q-prompt" id={`${uid}-prompt`}>{renderInline(q.prompt)}</div>
       {q.code && (
         <div className="q-code">
-          <CodeBlock code={q.code} />
+          <QuestionCode item={q} lang={lang} />
         </div>
       )}
 
