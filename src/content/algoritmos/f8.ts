@@ -1294,7 +1294,7 @@ export const phase: Phase = {
       },
       {
         type: 'multi',
-        prompt: 'Quais expressões valem `true` para `x = 12` (binário `1100`)?',
+        prompt: 'Quais expressões valem `{{js=true | py=True | java=true | cs=true}}` para `x = 12` (binário `1100`)?',
         options: [
           '(x & 4) {{js=!== | py=!= | java=!= | cs=!=}} 0',
           '(x ^ x) {{js==== | py=== | java=== | cs===}} x',

@@ -366,8 +366,8 @@ Console.WriteLine(string.Join(", ", Ratear(new List<double> { 50 }, 5)));`,
           title: 'Anatomia de um stack trace',
           kind: 'conceito',
           body: [
-            '{{js=A primeira linha traz o **tipo** do erro (`TypeError`) e a **mensagem**. As linhas seguintes formam a **pilha de chamadas**: quem estava executando quando o erro aconteceu, quem chamou essa função, quem chamou essa outra, até a entrada. | py=A **última** linha traz o **tipo** do erro (`AttributeError`) e a **mensagem**. As linhas acima dela formam a **pilha de chamadas** (o *traceback*): quem estava executando quando o erro aconteceu, quem chamou essa função, quem chamou essa outra, até a entrada. | java=A primeira linha traz o **tipo** do erro (`NullPointerException`) e a **mensagem**. As linhas seguintes formam a **pilha de chamadas**: quem estava executando quando o erro aconteceu, quem chamou essa função, quem chamou essa outra, até a entrada. | cs=A primeira linha traz o **tipo** do erro (`NullReferenceException`) e a **mensagem**. As linhas seguintes formam a **pilha de chamadas**: quem estava executando quando o erro aconteceu, quem chamou essa função, quem chamou essa outra, até a entrada.}}',
-            '{{js=Em JavaScript, a linha de cima é onde o erro ocorreu (a mais recente) e as de baixo são os chamadores. | py=Em Python a ordem é a inversa: a chamada mais recente fica **embaixo**, logo acima da mensagem, e as de cima são os chamadores. | java=Em Java, a linha de cima é onde o erro ocorreu (a mais recente) e as de baixo são os chamadores. | cs=Em C#, a linha de cima é onde o erro ocorreu (a mais recente) e as de baixo são os chamadores.}}',
+            '{{js=A primeira linha traz o **tipo** do erro (`TypeError`) e a **mensagem**. As linhas seguintes formam a **pilha de chamadas**: quem estava executando quando o erro aconteceu, quem chamou essa função, quem chamou essa outra, até a entrada. | py=A **última** linha traz o **tipo** do erro (`AttributeError`) e a **mensagem**. As linhas acima dela formam a **pilha de chamadas** (o traceback): quem estava executando quando o erro aconteceu, quem chamou essa função, quem chamou essa outra, até a entrada. | java=A primeira linha traz o **tipo** do erro (`NullPointerException`) e a **mensagem**. As linhas seguintes formam a **pilha de chamadas**: quem estava executando quando o erro aconteceu, quem chamou essa função, quem chamou essa outra, até a entrada. | cs=A primeira linha traz o **tipo** do erro (`NullReferenceException`) e a **mensagem**. As linhas seguintes formam a **pilha de chamadas**: quem estava executando quando o erro aconteceu, quem chamou essa função, quem chamou essa outra, até a entrada.}}',
+            '{{js=Em JavaScript, a linha de cima é onde o erro ocorreu (a mais recente) e as de baixo são os chamadores. | py=Em Python, a chamada mais recente fica **embaixo**, logo acima da mensagem, e as de cima são os chamadores (o contrário da ordem de JavaScript, Java e C#). | java=Em Java, a linha de cima é onde o erro ocorreu (a mais recente) e as de baixo são os chamadores. | cs=Em C#, a linha de cima é onde o erro ocorreu (a mais recente) e as de baixo são os chamadores.}}',
           ],
           visual: {
             type: 'code',
@@ -399,7 +399,7 @@ Console.WriteLine(string.Join(", ", Ratear(new List<double> { 50 }, 5)));`,
           kind: 'exemplo',
           body: [
             '{{js="Cannot read property \'nome\' of undefined" quer dizer: você tentou ler `.nome` de algo que é `undefined`. | py="\'NoneType\' object has no attribute \'nome\'" quer dizer: você tentou ler `.nome` de algo que é `None`. | java="Cannot invoke "Cliente.nome()" because "cliente" is null" quer dizer: você tentou chamar `nome()` em algo que é `null`. | cs="Object reference not set to an instance of an object" quer dizer: você tentou usar `.Nome` em algo que é `null`.}} Então a variável antes do ponto, `cliente`, não existe naquele momento.',
-            'Perceba que o erro **não** está na leitura de `nome`: o código só acusa ali porque é onde a ausência ficou impossível de ignorar.',
+            'Perceba que o erro **não** está na leitura de `{{js=nome | py=nome | java=nome() | cs=Nome}}`: o código só acusa ali porque é onde a ausência ficou impossível de ignorar.',
           ],
           visual: {
             type: 'code',
@@ -467,8 +467,8 @@ string MontarLinha(Pedido pedido)
           title: 'Ponto da falha ≠ origem',
           kind: 'conceito',
           body: [
-            'Por que `pedido.cliente` veio vazio? Suba na pilha: `montarLinha` recebeu o pedido de `listarPedidos`, que o recebeu da consulta ao banco. Um pedido cujo cliente foi apagado voltou sem o campo `cliente` (`{{js=undefined | py=None | java=null | cs=null}}`).',
-            'Corrigir em `formatarCliente` com um `if` esconderia o sintoma e deixaria a linha "sem dono" aparecer na tela. A pergunta certa é: **de onde veio o dado ruim?**',
+            'Por que `{{js=pedido.cliente | py=pedido.cliente | java=pedido.cliente() | cs=pedido.Cliente}}` veio vazio? Suba na pilha: `{{js=montarLinha | py=montar_linha | java=montarLinha | cs=MontarLinha}}` recebeu o pedido de `{{js=listarPedidos | py=listar_pedidos | java=listarPedidos | cs=ListarPedidos}}`, que o recebeu da consulta ao banco. Um pedido cujo cliente foi apagado voltou sem o campo `{{js=cliente | py=cliente | java=cliente | cs=Cliente}}` (`{{js=undefined | py=None | java=null | cs=null}}`).',
+            'Corrigir em `{{js=formatarCliente | py=formatar_cliente | java=formatarCliente | cs=FormatarCliente}}` com um `if` esconderia o sintoma e deixaria a linha "sem dono" aparecer na tela. A pergunta certa é: **de onde veio o dado ruim?**',
           ],
           callout: {
             label: 'IDEIA-CHAVE',
@@ -1172,18 +1172,54 @@ catch (IndexOutOfRangeException erro)
       },
       {
         type: 'output',
-        prompt: 'O que este programa Python escreve?',
-        code: `def add(x, acc=[]):
+        prompt: 'O que este programa escreve?',
+        code: {
+          javascript: `const VAZIA = [];
+function add(x, acc = VAZIA) {
+  acc.push(x);
+  return acc;
+}
+
+add(1);
+add(2);
+console.log(JSON.stringify(add(3)));`,
+          python: `def add(x, acc=[]):
     acc.append(x)
     return acc
 
 add(1)
 add(2)
 print(add(3))`,
-        answer: '[1, 2, 3]',
-        accept: ['[1,2,3]'],
+          java: `static final List<Integer> VAZIA = new ArrayList<>();
+
+static List<Integer> add(int x) {
+    return add(x, VAZIA);
+}
+
+static List<Integer> add(int x, List<Integer> acc) {
+    acc.add(x);
+    return acc;
+}
+
+add(1);
+add(2);
+System.out.println(add(3));`,
+          csharp: `var vazia = new List<int>();
+
+List<int> Add(int x, List<int>? acc = null) {
+    acc ??= vazia;
+    acc.Add(x);
+    return acc;
+}
+
+Add(1);
+Add(2);
+Console.WriteLine("[" + string.Join(", ", Add(3)) + "]");`,
+        },
+        answer: { javascript: '[1,2,3]', python: '[1, 2, 3]', java: '[1, 2, 3]', csharp: '[1, 2, 3]' },
+        accept: { javascript: ['[1, 2, 3]'], python: ['[1,2,3]'], java: ['[1,2,3]'], csharp: ['[1,2,3]'] },
         explanation:
-          'O valor padrão `[]` é criado uma única vez e **compartilhado** entre as chamadas. Cada `add` mexe na mesma lista, então a terceira chamada devolve `[1, 2, 3]`. É estado compartilhado disfarçado de argumento.',
+          '{{js=O valor padrão `VAZIA` é **um único array**, compartilhado por toda chamada que não passa `acc`. | py=O valor padrão `[]` é criado **uma única vez**, quando o `def` roda, e é **compartilhado** entre as chamadas. | java=A versão sem `acc` (o "valor padrão" do Java, por sobrecarga) sempre passa **a mesma lista** `VAZIA`. | cs=Quando `acc` não vem, `??=` usa **a mesma lista** `vazia` em toda chamada.}} Cada `add` mexe na mesma lista, então a terceira chamada devolve `[1, 2, 3]`. É estado compartilhado disfarçado de argumento.',
       },
       {
         type: 'mcq',

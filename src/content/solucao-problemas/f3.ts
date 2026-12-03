@@ -353,7 +353,7 @@ WHERE id IN (311, 87, 12, ...);`,
           title: 'Quando a consulta em si é lenta',
           kind: 'conceito',
           body: [
-            'Mesmo uma única consulta pode ser lenta, quando o banco precisa **ler a tabela inteira** para achar poucas linhas. Isso é uma varredura sequencial (*Seq Scan*). O comando `EXPLAIN ANALYZE` mostra qual caminho o banco escolheu e quanto custou.',
+            'Mesmo uma única consulta pode ser lenta, quando o banco precisa **ler a tabela inteira** para achar poucas linhas. Isso é uma varredura sequencial (Seq Scan). O comando `EXPLAIN ANALYZE` mostra qual caminho o banco escolheu e quanto custou.',
             'Aqui: buscar os pedidos de um cliente numa tabela com 2 milhões de linhas, sem índice. O banco lê todas e descarta 1.999.963.',
           ],
           visual: {

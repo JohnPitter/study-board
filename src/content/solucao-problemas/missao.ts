@@ -887,6 +887,10 @@ public static class Program
       '}',
     ].join('\n'),
     timeoutMs: 2000,
+    // Python (Pyodide, medido no navegador em 2026-12-03, 3 sementes, ~95 mil linhas e ~8 mil rotas no
+    // caso "grande"): referência 0,38–0,43 s; versão lenta (filtro por rota) 22–26 s. Com 5 s a
+    // rápida usa < 10% do limite e a lenta estoura com folga de 4×. (O padrão seria 5 × 2 s = 10 s.)
+    pythonTimeoutMs: 5000,
   },
 
   aiAnswer: {

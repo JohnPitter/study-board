@@ -775,8 +775,7 @@ export const phase: Phase = {
     log.info("pagamento aprovado numero={} pedido={}", cartao.numero(), pedido.id());
     return r;
 }`,
-          csharp: `async Task<Resposta> PagarAsync(Pedido pedido, Cartao cartao)
-{
+          csharp: `async Task<Resposta> PagarAsync(Pedido pedido, Cartao cartao) {
     logger.LogInformation("pagamento iniciado {Pedido}", pedido.Id);
     var r = await gateway.CobrarAsync(cartao, pedido.Total);
     logger.LogInformation("pagamento aprovado {Numero} {Pedido}", cartao.Numero, pedido.Id);

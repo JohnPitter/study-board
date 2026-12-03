@@ -14,8 +14,8 @@
  *    (arquivo de entrada → programa completo → uma linha por caso) em algumas sementes.
  *
  * Convenção dos trechos (o que o tradutor escreve): veja "Código em 4 linguagens" no CONTENT_GUIDE.
- *  - Java: comandos soltos viram o corpo do `main`; métodos/classes/records na coluna 0 viram membros
- *    da classe; `import` sobe para o topo (java.util.* já vem importado). Programa completo (com
+ *  - Java: comandos soltos viram o corpo do `main`; métodos/classes/records (e campos `static` de uma
+ *    linha) na coluna 0 viram membros da classe; `import` sobe para o topo (java.util.* já vem importado). Programa completo (com
  *    `static void main`) roda como está.
  *  - C#: comandos soltos + funções locais (`static int F(...) { }`) viram o corpo de um método;
  *    tipos (class/record/struct/enum) na coluna 0 viram tipos aninhados; `using` sobe. Programa
@@ -127,7 +127,8 @@ function javaSource(cls: string, code: string): string {
     /^import\s/,
     // Só na coluna 0 (`(?=\S)`): linha indentada é corpo de laço/bloco, nunca membro. Sem isso,
     // `    for (int[] e : x) {` dentro de um laço do corpo solto virava "método" e engolia o resto.
-    /^(?=\S)(?!(return|else|new|throw|case|if|for|while|switch|do|try|catch|finally|synchronized|var)\b)(public\s+|private\s+|protected\s+)?(static\s+|final\s+|abstract\s+)*(record|class|interface|enum|[\w<>[\],.? ]+\s+\w+\s*\([^;]*\)\s*(throws [\w, .]+)?\{?\s*$)/,
+    // ...ou um campo `static` de uma linha (`static final List<Integer> VAZIA = new ArrayList<>();`).
+    /^(?=\S)(?!(return|else|new|throw|case|if|for|while|switch|do|try|catch|finally|synchronized|var)\b)(public\s+|private\s+|protected\s+)?(static\s+|final\s+|abstract\s+)*(record|class|interface|enum|[\w<>[\],.? ]+\s+\w+\s*\([^;]*\)\s*(throws [\w, .]+)?\{?\s*$)|^(public\s+|private\s+|protected\s+)?static\s+(final\s+)?[\w<>[\],.? ]+\s+\w+\s*(=.*)?;\s*$/,
   );
   // Membros soltos rodam a partir do `main` estático: classe aninhada e método sem `static` ganham `static`.
   const mem = members.map((m) => {

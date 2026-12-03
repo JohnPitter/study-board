@@ -291,8 +291,9 @@ Diferenças que mudam a resposta (confira à mão e no `verify-langs`):
 
 O app mostra só o essencial. Não escreva `class Main`/`static void Main` em trechos curtos.
 
-- **Java**: comandos soltos viram o corpo do `main`; métodos, `record`s e classes **na coluna 0** viram membros;
-  `import` sobe para o topo (`java.util.*` já vem).
+- **Java**: comandos soltos viram o corpo do `main`; métodos, `record`s, classes e campos `static` de uma linha
+  **na coluna 0** viram membros (método sem `static` ganha `static`); `import` sobe para o topo (`java.util.*` já vem).
+  Linha indentada é sempre corpo, nunca membro.
 - **C#**: comandos soltos e funções locais viram o corpo de um método; tipos (`class`/`record`/`struct`/`enum`)
   **na coluna 0** viram tipos aninhados; `using` sobe.
 - Programa completo (com `main`/`Main`) roda como está.
@@ -302,6 +303,11 @@ O app mostra só o essencial. Não escreva `class Main`/`static void Main` em tr
 Roda o código de verdade com as ferramentas da máquina: Node, Python 3.11+, JDK 17+ e .NET SDK 9+.
 
 - Questões `output` e visuais `code` traduzidos: compara a saída com o `answer`/`output` de cada linguagem.
+- Visual `code` **sem `output`** naquela linguagem é **fragmento** ilustrativo (cita `db`, `cliente`, `flags`... que não
+  existem): não roda nem reprova. Não escreva stubs no código mostrado ao aluno só para ele rodar. `--fragments-syntax`
+  faz uma checagem de sintaxe dos fragmentos JS/Python (só aviso).
+- Visual que mostra um **erro de propósito** (ex.: estouro de pilha): passa se o processo cai e cada linha do `output`
+  (uma mensagem de erro) aparece no stderr.
 - `bugline`: confere que a linha existe e não está em branco.
 - `--missions`: roda as referências pelo modo local e pelo harness do Pyodide.
 - Filtros: `--phase pensamento-f1`, `--track algoritmos`, `--lang java`, `--seeds 3`.
@@ -318,8 +324,8 @@ Roda o código de verdade com as ferramentas da máquina: Node, Python 3.11+, JD
 - Erros sempre: objeto sem `javascript`, marcador malformado ou sem `js=`, marcador em título/resumo, `highlight`/`vars`
   por linguagem com `code` em texto puro, missão com esqueleto/`local.main` faltando uma linguagem que `functionName` tem,
   `local.main` sem `@@FUNCAO@@`.
-- `--strict-langs` transforma os avisos em erro. Quando a tradução chegar a 100%, troque `STRICT_LANGS_DEFAULT`
-  para `true` em `src/content/langs-config.ts`: o CI passa a falhar com conteúdo novo só em JS.
+- **Modo estrito ligado** (`STRICT_LANGS_DEFAULT = true` em `src/content/langs-config.ts`): o CI falha com conteúdo
+  novo só em JS. `--no-strict-langs` desliga numa execução local.
 - Menção a JS **intencional** (ex.: uma lição que compara linguagens): adicione a `LANG_ALLOW` em
   `src/content/langs-config.ts`, com `where` (o começo do local impresso) e `reason`.
 

@@ -1105,7 +1105,7 @@ export const phase: Phase = {
             '}',
           ),
         },
-        answer: 6,
+        answer: { javascript: 6, python: 7, java: 6, csharp: 6 },
         explanation: 'Quem sai da janela é o elemento k posições atrás, a[i - k], não a[i - 1]. Com a[i - 1], a soma deixa de representar uma janela de tamanho k.',
       },
       {
