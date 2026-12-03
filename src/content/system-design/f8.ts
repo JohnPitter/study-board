@@ -1045,14 +1045,24 @@ export const phase: Phase = {
           visual: {
             type: 'code',
             lang: 'js',
-            code: `async function consumir(msg) {\n  await fila.ack(msg);\n  await provedor.cobrar(msg.idemKey, msg.valor);\n  await db.marcar(msg.idemKey, "CAPTURADO");\n}`,
+            code: {
+              javascript: `async function consumir(msg) {\n  await fila.ack(msg);\n  await provedor.cobrar(msg.idemKey, msg.valor);\n  await db.marcar(msg.idemKey, "CAPTURADO");\n}`,
+              python: 'def consumir(msg):\n    fila.ack(msg)\n    provedor.cobrar(msg.idem_key, msg.valor)\n    db.marcar(msg.idem_key, "CAPTURADO")',
+              java: 'void consumir(Mensagem msg) {\n  fila.ack(msg);\n  provedor.cobrar(msg.idemKey(), msg.valor());\n  db.marcar(msg.idemKey(), "CAPTURADO");\n}',
+              csharp: 'async Task Consumir(Mensagem msg) {\n  await fila.AckAsync(msg);\n  await provedor.CobrarAsync(msg.IdemKey, msg.Valor);\n  await db.MarcarAsync(msg.IdemKey, "CAPTURADO");\n}',
+            },
             highlight: [2],
             note: 'Se o processo cair na linha 3, a mensagem já foi confirmada e não volta.',
           },
           check: {
             type: 'bugline',
             prompt: 'Em qual linha está o bug que pode perder pagamentos?',
-            code: 'async function consumir(msg) {\n  await fila.ack(msg);\n  await provedor.cobrar(msg.idemKey, msg.valor);\n  await db.marcar(msg.idemKey, "CAPTURADO");\n}',
+            code: {
+              javascript: 'async function consumir(msg) {\n  await fila.ack(msg);\n  await provedor.cobrar(msg.idemKey, msg.valor);\n  await db.marcar(msg.idemKey, "CAPTURADO");\n}',
+              python: 'def consumir(msg):\n    fila.ack(msg)\n    provedor.cobrar(msg.idem_key, msg.valor)\n    db.marcar(msg.idem_key, "CAPTURADO")',
+              java: 'void consumir(Mensagem msg) {\n  fila.ack(msg);\n  provedor.cobrar(msg.idemKey(), msg.valor());\n  db.marcar(msg.idemKey(), "CAPTURADO");\n}',
+              csharp: 'async Task Consumir(Mensagem msg) {\n  await fila.AckAsync(msg);\n  await provedor.CobrarAsync(msg.IdemKey, msg.Valor);\n  await db.MarcarAsync(msg.IdemKey, "CAPTURADO");\n}',
+            },
             answer: 2,
             explanation:
               'O ack vem antes do trabalho. Se o processo cair depois dele, a fila considera a mensagem processada e ela nunca volta: o pagamento se perde. O ack deve ser a última ação, depois de cobrar e gravar.',
@@ -1196,7 +1206,12 @@ export const phase: Phase = {
       {
         type: 'bugline',
         prompt: 'O consumidor de pagamentos pode perder cobranças se o processo cair. Em qual linha está o bug?',
-        code: 'async function consumir(msg) {\n  const ja = await db.jaCapturado(msg.idemKey);\n  if (ja) return fila.ack(msg);\n  await fila.ack(msg);\n  await provedor.cobrar(msg.idemKey, msg.valor);\n  await db.marcar(msg.idemKey, "CAPTURADO");\n}',
+        code: {
+          javascript: 'async function consumir(msg) {\n  const ja = await db.jaCapturado(msg.idemKey);\n  if (ja) return fila.ack(msg);\n  await fila.ack(msg);\n  await provedor.cobrar(msg.idemKey, msg.valor);\n  await db.marcar(msg.idemKey, "CAPTURADO");\n}',
+          python: 'def consumir(msg):\n    ja = db.ja_capturado(msg.idem_key)\n    if ja: return fila.ack(msg)\n    fila.ack(msg)\n    provedor.cobrar(msg.idem_key, msg.valor)\n    db.marcar(msg.idem_key, "CAPTURADO")',
+          java: 'void consumir(Mensagem msg) {\n  boolean ja = db.jaCapturado(msg.idemKey());\n  if (ja) { fila.ack(msg); return; }\n  fila.ack(msg);\n  provedor.cobrar(msg.idemKey(), msg.valor());\n  db.marcar(msg.idemKey(), "CAPTURADO");\n}',
+          csharp: 'async Task Consumir(Mensagem msg) {\n  var ja = await db.JaCapturadoAsync(msg.IdemKey);\n  if (ja) { await fila.AckAsync(msg); return; }\n  await fila.AckAsync(msg);\n  await provedor.CobrarAsync(msg.IdemKey, msg.Valor);\n  await db.MarcarAsync(msg.IdemKey, "CAPTURADO");\n}',
+        },
         answer: 4,
         explanation:
           'O ack na linha 4 acontece antes da cobrança. Se o processo cair depois dele, a fila não reentrega e o pagamento se perde. O ack tem de vir por último, depois de cobrar e gravar; a checagem de idempotência das linhas 2 e 3 está correta.',

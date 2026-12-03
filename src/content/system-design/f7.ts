@@ -90,7 +90,12 @@ export const phase: Phase = {
           visual: {
             type: 'code',
             lang: 'js',
-            code: `// cadastro: guarda só o hash\nhash = sha256("padaria123")\n// login: calcula de novo e compara\nok = sha256(digitada) === hash\n\n// o mesmo texto sempre dá o mesmo hash\n// "padaria123" -> 7d4e...a91c`,
+            code: {
+              javascript: `// cadastro: guarda só o hash\nhash = sha256("padaria123")\n// login: calcula de novo e compara\nok = sha256(digitada) === hash\n\n// o mesmo texto sempre dá o mesmo hash\n// "padaria123" -> 7d4e...a91c`,
+              python: '# cadastro: guarda só o hash\nhash_guardado = sha256("padaria123")\n# login: calcula de novo e compara\nok = sha256(digitada) == hash_guardado\n\n# o mesmo texto sempre dá o mesmo hash\n# "padaria123" -> 7d4e...a91c',
+              java: '// cadastro: guarda só o hash\nString hash = sha256("padaria123");\n// login: calcula de novo e compara\nboolean ok = sha256(digitada).equals(hash);\n\n// o mesmo texto sempre dá o mesmo hash\n// "padaria123" -> 7d4e...a91c',
+              csharp: '// cadastro: guarda só o hash\nstring hash = Sha256("padaria123");\n// login: calcula de novo e compara\nbool ok = Sha256(digitada) == hash;\n\n// o mesmo texto sempre dá o mesmo hash\n// "padaria123" -> 7d4e...a91c',
+            },
             highlight: [2, 4],
             note: 'Mesma entrada, mesma saída: dois usuários com a mesma senha teriam o mesmo hash.',
           },
@@ -358,7 +363,12 @@ export const phase: Phase = {
           visual: {
             type: 'code',
             lang: 'js',
-            code: `function podeReembolsar(user, pedido) {\n  return user.papel === "atendente"\n    && pedido.regiao === user.regiao\n    && pedido.valor <= 500\n    && horarioComercial();\n}`,
+            code: {
+              javascript: `function podeReembolsar(user, pedido) {\n  return user.papel === "atendente"\n    && pedido.regiao === user.regiao\n    && pedido.valor <= 500\n    && horarioComercial();\n}`,
+              python: 'def pode_reembolsar(user, pedido):\n    return (user.papel == "atendente"\n        and pedido.regiao == user.regiao\n        and pedido.valor <= 500\n        and horario_comercial())',
+              java: 'boolean podeReembolsar(Usuario user, Pedido pedido) {\n  return user.papel().equals("atendente")\n    && pedido.regiao().equals(user.regiao())\n    && pedido.valor() <= 500\n    && horarioComercial();\n}',
+              csharp: 'bool PodeReembolsar(Usuario user, Pedido pedido) {\n  return user.Papel == "atendente"\n    && pedido.Regiao == user.Regiao\n    && pedido.Valor <= 500\n    && HorarioComercial();\n}',
+            },
             highlight: [3, 4],
             note: 'Atributos do recurso (região, valor) entram na decisão.',
           },
@@ -398,7 +408,12 @@ export const phase: Phase = {
           visual: {
             type: 'code',
             lang: 'js',
-            code: `// vulnerável\nconst p = await db.pedido.buscar(req.params.id);\nres.json(p);\n\n// correto\nconst p = await db.pedido.buscar(\n  { id: req.params.id, clienteId: req.user.id });\nif (!p) return res.status(404).end();\nres.json(p);`,
+            code: {
+              javascript: `// vulnerável\nconst p = await db.pedido.buscar(req.params.id);\nres.json(p);\n\n// correto\nconst p = await db.pedido.buscar(\n  { id: req.params.id, clienteId: req.user.id });\nif (!p) return res.status(404).end();\nres.json(p);`,
+              python: '# vulnerável\np = db.pedido.buscar(id_pedido)\nreturn jsonify(p)\n\n# correto\np = db.pedido.buscar(\n    id=id_pedido, cliente_id=usuario.id)\nif p is None:\n    abort(404)\nreturn jsonify(p)',
+              java: '// vulnerável\nPedido p = db.pedido().buscar(id);\nreturn ResponseEntity.ok(p);\n\n// correto\nPedido p = db.pedido().buscar(\n    id, usuario.id());\nif (p == null) return ResponseEntity.notFound().build();\nreturn ResponseEntity.ok(p);',
+              csharp: '// vulnerável\nvar p = await db.Pedido.BuscarAsync(id);\nreturn Ok(p);\n\n// correto\nvar p = await db.Pedido.BuscarAsync(\n    id, usuario.Id);\nif (p == null) return NotFound();\nreturn Ok(p);',
+            },
             highlight: [2, 6, 7],
           },
           check: {
@@ -1020,8 +1035,13 @@ export const phase: Phase = {
           visual: {
             type: 'code',
             lang: 'js',
-            code: `if (flags.isOn("novo-checkout", user)) {\n  return checkoutNovo(user);\n}\nreturn checkoutAntigo(user);\n\n// painel: novo-checkout = 10% dos usuarios\n// problema? desliga a flag (sem deploy)`,
-            highlight: [1, 2, 4],
+            code: {
+              javascript: `if (flags.isOn("novo-checkout", user)) {\n  return checkoutNovo(user);\n}\nreturn checkoutAntigo(user);\n\n// painel: novo-checkout = 10% dos usuarios\n// problema? desliga a flag (sem deploy)`,
+              python: 'if flags.is_on("novo-checkout", user):\n    return checkout_novo(user)\nreturn checkout_antigo(user)\n\n# painel: novo-checkout = 10% dos usuarios\n# problema? desliga a flag (sem deploy)',
+              java: 'if (flags.isOn("novo-checkout", user)) {\n  return checkoutNovo(user);\n}\nreturn checkoutAntigo(user);\n\n// painel: novo-checkout = 10% dos usuarios\n// problema? desliga a flag (sem deploy)',
+              csharp: 'if (flags.IsOn("novo-checkout", user)) {\n  return CheckoutNovo(user);\n}\nreturn CheckoutAntigo(user);\n\n// painel: novo-checkout = 10% dos usuarios\n// problema? desliga a flag (sem deploy)',
+            },
+            highlight: { javascript: [1, 2, 4], python: [1, 2, 3], java: [1, 2, 4], csharp: [1, 2, 4] },
           },
         },
         {
@@ -1143,10 +1163,15 @@ export const phase: Phase = {
       {
         type: 'bugline',
         prompt: 'A rota abaixo devolve a fatura do cliente logado, mas qualquer usuário autenticado lê faturas alheias. Em qual linha está o bug?',
-        code: 'app.get("/faturas/:id", autenticar, async (req, res) => {\n  const usuario = req.user;\n  const fatura = await db.faturas.buscar({ id: req.params.id });\n  if (!fatura) return res.status(404).end();\n  res.json(fatura);\n});',
+        code: {
+          javascript: 'app.get("/faturas/:id", autenticar, async (req, res) => {\n  const usuario = req.user;\n  const fatura = await db.faturas.buscar({ id: req.params.id });\n  if (!fatura) return res.status(404).end();\n  res.json(fatura);\n});',
+          python: '@app.get("/faturas/{id}")\nasync def obter_fatura(id: str, usuario: Usuario = Depends(autenticar)):\n    fatura = await db.faturas.buscar(id=id)\n    if fatura is None:\n        raise HTTPException(status_code=404)\n    return fatura',
+          java: '@GetMapping("/faturas/{id}")\nFatura obter(@PathVariable String id, @AuthenticationPrincipal Usuario usuario) {\n  Fatura fatura = db.faturas().buscar(id);\n  if (fatura == null) throw new NotFoundException();\n  return fatura;\n}',
+          csharp: '[HttpGet("/faturas/{id}")]\nasync Task<IActionResult> Obter(string id, Usuario usuario) {\n  var fatura = await db.Faturas.BuscarAsync(id);\n  if (fatura == null) return NotFound();\n  return Ok(fatura);\n}',
+        },
         answer: 3,
         explanation:
-          'A busca usa só o id vindo da URL e nunca compara com o usuário autenticado (IDOR). Deveria filtrar também por `clienteId: usuario.id`, de modo que faturas alheias nem sejam encontradas.',
+          'A busca usa só o id vindo da URL e nunca compara com o usuário autenticado (IDOR). Deveria filtrar também por {{js=`clienteId: usuario.id` | py=`cliente_id=usuario.id` | java=`usuario.id()` | cs=`usuario.Id`}}, de modo que faturas alheias nem sejam encontradas.',
       },
       {
         type: 'mcq',

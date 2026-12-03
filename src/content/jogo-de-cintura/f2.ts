@@ -210,13 +210,18 @@ export const phase: Phase = {
           title: 'O "temporário" de 2 anos',
           kind: 'problema',
           body: [
-            'Você abre um arquivo antigo e encontra: `// TODO: arrumar depois`. O commit tem **dois anos**. Ninguém sabe quem escreveu, o que arrumar ou se ainda dá para mexer sem derrubar o sistema.',
+            'Você abre um arquivo antigo e encontra: {{js=`// TODO: arrumar depois` | py=`# TODO: arrumar depois` | java=`// TODO: arrumar depois` | cs=`// TODO: arrumar depois`}}. O commit tem **dois anos**. Ninguém sabe quem escreveu, o que arrumar ou se ainda dá para mexer sem derrubar o sistema.',
             'Toda gambiarra "temporária" sem prazo tende a se tornar permanente. A boa notícia é que dá para evitar com quatro hábitos pequenos.',
           ],
           visual: {
             type: 'code',
             lang: 'js',
-            code: "// TODO: arrumar depois\nfunction importar(planilha) {\n  // não valida nada, só funciona\n  return planilha.linhas.map(salvar);\n}",
+            code: {
+              javascript: "// TODO: arrumar depois\nfunction importar(planilha) {\n  // não valida nada, só funciona\n  return planilha.linhas.map(salvar);\n}",
+              python: '# TODO: arrumar depois\ndef importar(planilha):\n    # não valida nada, só funciona\n    return [salvar(linha) for linha in planilha.linhas]',
+              java: '// TODO: arrumar depois\nvoid importar(Planilha planilha) {\n  // não valida nada, só funciona\n  planilha.linhas().forEach(l -> salvar(l));\n}',
+              csharp: '// TODO: arrumar depois\nvoid Importar(Planilha planilha) {\n  // não valida nada, só funciona\n  planilha.Linhas.ForEach(Salvar);\n}',
+            },
             highlight: [1],
             note: 'Nenhum dono, nenhuma data, nenhuma explicação.',
           },
@@ -241,7 +246,12 @@ export const phase: Phase = {
           visual: {
             type: 'code',
             lang: 'js',
-            code: "if (flags.importadorManual && demo.contas.includes(conta.id)) {\n  return importarProvisorio(planilha);\n}\nreturn importarPadrao(planilha);",
+            code: {
+              javascript: "if (flags.importadorManual && demo.contas.includes(conta.id)) {\n  return importarProvisorio(planilha);\n}\nreturn importarPadrao(planilha);",
+              python: 'if flags.importador_manual and conta.id in demo.contas:\n    return importar_provisorio(planilha)\nreturn importar_padrao(planilha)',
+              java: 'if (flags.importadorManual() && demo.contas().contains(conta.id())) {\n  return importarProvisorio(planilha);\n}\nreturn importarPadrao(planilha);',
+              csharp: 'if (flags.ImportadorManual && demo.Contas.Contains(conta.Id)) {\n  return ImportarProvisorio(planilha);\n}\nreturn ImportarPadrao(planilha);',
+            },
             highlight: [1, 2],
             note: 'Sem a flag, tudo cai no caminho padrão.',
           },
