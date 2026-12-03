@@ -482,7 +482,10 @@ function main(): void {
         want = resolve(item.answer as PerLang<string>, lang);
         accept = item.accept === undefined ? [] : resolve(item.accept, lang);
       }
-      const okOut = !!r && r.ok && (want === undefined || matches(r.out, want) || accept.some((a) => matches(r.out, a)));
+      // Visual que mostra um erro de propósito (ex.: estouro de pilha): o processo cai, e o erro mostrado tem de estar no stderr.
+      const crashShown = item.type === 'visual' && item.output !== undefined ? resolve(item.output, lang).join(NL) : '';
+      const expectedCrash = item.type === 'visual' && !!r && !r.ok && !r.timedOut && crashShown !== '' && norm(r.err).includes(norm(crashShown));
+      const okOut = expectedCrash || (!!r && r.ok && (want === undefined || matches(r.out, want) || accept.some((a) => matches(r.out, a))));
       const s = perLang.get(lang) ?? { ok: 0, total: 0 };
       s.total++;
       if (okOut) s.ok++;
