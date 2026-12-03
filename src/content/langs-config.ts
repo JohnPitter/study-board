@@ -1,15 +1,11 @@
 /**
  * Configuração da cobertura de linguagens (JavaScript, Python, Java, C#).
  *
- * Enquanto a tradução não termina, `npm run validate` só AVISA dos itens sem tradução
- * (com a contagem por trilha/fase) e o app mostra o exemplo em JavaScript com um selo.
- * `npm run validate -- --strict-langs` transforma os avisos em erros.
- *
- * QUANDO A TRADUÇÃO TERMINAR: troque `STRICT_LANGS_DEFAULT` para `true`. A partir daí o CI
- * (`npm run validate` no deploy) falha se aparecer código ou texto em JavaScript sem tradução.
- * (`--no-strict-langs` desliga numa execução local, se precisar.)
+ * A tradução chegou a 100% (2026-12-03): o modo estrito está LIGADO. `npm run validate` (e o CI
+ * no deploy) falha se aparecer código ou texto em JavaScript sem as versões em Python, Java e C#.
+ * `--no-strict-langs` desliga numa execução local, se precisar.
  */
-export const STRICT_LANGS_DEFAULT = false;
+export const STRICT_LANGS_DEFAULT = true;
 
 /**
  * Menções a JavaScript que são INTENCIONAIS (ex.: uma lição que compara linguagens, ou um
