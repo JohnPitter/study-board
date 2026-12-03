@@ -847,7 +847,7 @@ export const phase: Phase = {
           title: 'CDN: o cache perto do usuário',
           kind: 'conceito',
           body: [
-            'Imagens, CSS, JavaScript e vídeos mudam pouco e pesam muito. Uma **CDN** (rede de distribuição de conteúdo) mantém cópias desses arquivos em servidores de borda espalhados pelo mundo, a poucos quilômetros do usuário.',
+            'Imagens, CSS, scripts e vídeos mudam pouco e pesam muito. Uma **CDN** (rede de distribuição de conteúdo) mantém cópias desses arquivos em servidores de borda espalhados pelo mundo, a poucos quilômetros do usuário.',
             'Quem acessa de Recife recebe a imagem de uma borda próxima em cerca de 15 ms, em vez de buscá-la no servidor de origem do outro lado do continente (150 ms ou mais). A origem recebe só os misses.',
           ],
           callout: {
