@@ -1,4 +1,5 @@
 import type { ArrayVisual, CodeVisual, FlowVisual, Phase, TimelineVisual } from '../types';
+import { cv, L, m } from './langkit';
 
 const code = (src: string, o: Partial<CodeVisual> = {}): CodeVisual => ({ type: 'code', lang: 'text', code: src, ...o });
 
@@ -422,7 +423,7 @@ export const phase: Phase = {
           ],
           visual: {
             type: 'code',
-            lang: 'js',
+            lang: 'text',
             code: '{\n  "id": 42,\n  "nome": "Café",\n  "preco": 12.5,\n  "emEstoque": true,\n  "tags": ["bebida", "quente"]\n}',
             highlight: [3],
             note: 'Objeto com número, texto, booleano e lista.',
@@ -435,7 +436,7 @@ export const phase: Phase = {
             'O JSON é rígido: as **chaves** ficam sempre entre **aspas duplas**, textos também, e **não pode sobrar vírgula** no final.',
             'Por ser tão previsível, um programa consegue ler a resposta sem adivinhar nada.',
           ],
-          callout: { label: 'REPARE', text: 'Diferente do JavaScript, em JSON não vale chave sem aspas, aspas simples nem vírgula no final.' },
+          callout: { label: 'REPARE', text: 'Diferente do ' + m('JavaScript', 'Python', 'Java', 'C#') + ', em JSON não vale chave sem aspas, aspas simples nem vírgula no final.' },
           visual: {
             type: 'table',
             columns: ['Tipo', 'Exemplo em JSON'],
@@ -472,17 +473,22 @@ export const phase: Phase = {
           kind: 'problema',
           body: [
             'Suponha que a API passe a chamar o campo de `valor` em vez de `preco`, sem avisar. O app antigo continua pedindo `preco`.',
-            'Nada trava na hora, mas o campo vem `undefined` e a tela mostra um preço vazio. Por isso APIs só mudam o contrato com **aviso** ou criando uma nova versão.',
+            'Nada trava na hora, mas o campo vem `' + m('undefined', 'None', 'null') + '` e a tela mostra um preço vazio. Por isso APIs só mudam o contrato com **aviso** ou criando uma nova versão.',
           ],
           callout: { label: 'IDEIA-CHAVE', text: 'O contrato é uma promessa. Quem usa a API depende dela para não quebrar.' },
-          visual: {
-            type: 'code',
-            lang: 'js',
-            code: 'let resposta = { id: 42, valor: 12.5 };\nconsole.log(resposta.preco);',
-            highlight: [2],
-            output: ['undefined'],
-            note: 'O app procura preco, mas a API agora envia valor.',
-          },
+          visual: cv(
+            L(
+              'let resposta = { id: 42, valor: 12.5 };\nconsole.log(resposta.preco);',
+              'resposta = {"id": 42, "valor": 12.5}\nprint(resposta.get("preco"))',
+              'Map<String, Object> resposta = Map.of("id", 42, "valor", 12.5);\nSystem.out.println(resposta.get("preco"));',
+              'var resposta = new Dictionary<string, object> {\n  ["id"] = 42, ["valor"] = 12.5\n};\nConsole.WriteLine(resposta.GetValueOrDefault("preco") ?? "null");',
+            ),
+            {
+              highlight: { javascript: [2], python: [2], java: [2], csharp: [4] },
+              output: { javascript: ['undefined'], python: ['None'], java: ['null'], csharp: ['null'] },
+              note: 'O app procura preco, mas a API agora envia valor.',
+            },
+          ),
         },
         {
           title: 'Sua vez: JSON válido',
@@ -575,7 +581,7 @@ export const phase: Phase = {
           kind: 'conceito',
           body: [
             'Uma **fila** guarda mensagens em ordem de chegada: quem chegou primeiro é atendido primeiro (**FIFO**), como na fila do caixa.',
-            'No código, `fila.push(x)` coloca no **fim** e `fila.shift()` tira do **início**. Quem processa as mensagens é o **consumidor**.',
+            'No código, `' + m('fila.push(x)', 'fila.append(x)', 'fila.add(x)', 'fila.Enqueue(x)') + '` coloca no **fim** e `' + m('fila.shift()', 'fila.popleft()', 'fila.poll()', 'fila.Dequeue()') + '` tira do **início**. Quem processa as mensagens é o **consumidor**.',
           ],
           visual: fila(
             [{ value: '#101', state: 'active' }, { value: '#102' }, { value: '#103' }, { value: '#104' }],
@@ -709,16 +715,31 @@ export const phase: Phase = {
       {
         type: 'bugline',
         prompt: 'O código deveria **ler** os dados de um produto. Em qual linha está o bug?',
-        code: 'let verbo = "POST";\nlet url = "/produtos/42";\n// objetivo: ler os dados do produto\nlet resposta = enviar(verbo, url);',
+        code: L(
+          'let verbo = "POST";\nlet url = "/produtos/42";\n// objetivo: ler os dados do produto\nlet resposta = enviar(verbo, url);',
+          'verbo = "POST"\nurl = "/produtos/42"\n# objetivo: ler os dados do produto\nresposta = enviar(verbo, url)',
+          'String verbo = "POST";\nString url = "/produtos/42";\n// objetivo: ler os dados do produto\nResposta resposta = enviar(verbo, url);',
+          'string verbo = "POST";\nstring url = "/produtos/42";\n// objetivo: ler os dados do produto\nvar resposta = Enviar(verbo, url);',
+        ),
         answer: 1,
         explanation: 'Para **ler** dados, o verbo correto é GET. POST serve para criar, então a requisição faria algo diferente do objetivo (linha 1).',
       },
       {
         type: 'output',
         prompt: 'O que o código escreve?',
-        code: 'let fila = ["A", "B", "C"];\nfila.push("D");\nlet atendido = fila.shift();\nconsole.log(atendido + fila.length);',
+        code: L(
+          'let fila = ["A", "B", "C"];\nfila.push("D");\nlet atendido = fila.shift();\nconsole.log(atendido + fila.length);',
+          'from collections import deque\nfila = deque(["A", "B", "C"])\nfila.append("D")\natendido = fila.popleft()\nprint(atendido + str(len(fila)))',
+          'Queue<String> fila = new LinkedList<>(List.of("A", "B", "C"));\nfila.add("D");\nString atendido = fila.poll();\nSystem.out.println(atendido + fila.size());',
+          'Queue<string> fila = new(new[] { "A", "B", "C" });\nfila.Enqueue("D");\nstring atendido = fila.Dequeue();\nConsole.WriteLine(atendido + fila.Count);',
+        ),
         answer: 'A3',
-        explanation: 'O `push` põe "D" no fim: [A, B, C, D]. O `shift` tira o **primeiro** ("A"), e a fila fica [B, C, D] com tamanho 3. O `+` junta o texto "A" e o 3: "A3".',
+        explanation: m(
+          'O `push` põe "D" no fim: [A, B, C, D]. O `shift` tira o **primeiro** ("A"), e a fila fica [B, C, D] com tamanho 3. O `+` junta o texto "A" e o 3: "A3".',
+          'O `append` põe "D" no fim: [A, B, C, D]. O `popleft` tira o **primeiro** ("A"), e a fila fica [B, C, D] com tamanho 3. O `str(...)` transforma o 3 em texto e o `+` junta com "A": "A3".',
+          'O `add` põe "D" no fim: [A, B, C, D]. O `poll` tira o **primeiro** ("A"), e a fila fica [B, C, D] com tamanho 3. O `+` junta o texto "A" e o 3: "A3".',
+          'O `Enqueue` põe "D" no fim: [A, B, C, D]. O `Dequeue` tira o **primeiro** ("A"), e a fila fica [B, C, D] com tamanho 3. O `+` junta o texto "A" e o 3: "A3".',
+        ),
       },
       {
         type: 'order',
@@ -747,9 +768,19 @@ export const phase: Phase = {
       {
         type: 'output',
         prompt: 'Pelo contrato, a API devolve a lista `itens`, cada um com `nome`. O que o código escreve?',
-        code: 'let resposta = { status: 200, itens: [{ nome: "Pão" }, { nome: "Leite" }] };\nconsole.log(resposta.itens[1].nome);',
+        code: L(
+          'let resposta = { status: 200, itens: [{ nome: "Pão" }, { nome: "Leite" }] };\nconsole.log(resposta.itens[1].nome);',
+          'resposta = {"status": 200, "itens": [{"nome": "Pão"}, {"nome": "Leite"}]}\nprint(resposta["itens"][1]["nome"])',
+          'record Item(String nome) {}\nrecord Resposta(int status, List<Item> itens) {}\nResposta resposta = new Resposta(200, List.of(new Item("Pão"), new Item("Leite")));\nSystem.out.println(resposta.itens().get(1).nome());',
+          'record Item(string Nome);\nrecord Resposta(int Status, List<Item> Itens);\nvar resposta = new Resposta(200, new List<Item> { new("Pão"), new("Leite") });\nConsole.WriteLine(resposta.Itens[1].Nome);',
+        ),
         answer: 'Leite',
-        explanation: '`resposta.itens` é a lista, e o índice 1 é o **segundo** item (a contagem começa em 0): o objeto do Leite. Depois `.nome` lê o campo, e a saída é Leite.',
+        explanation: m(
+          '`resposta.itens` é a lista, e o índice 1 é o **segundo** item (a contagem começa em 0): o objeto do Leite. Depois `.nome` lê o campo, e a saída é Leite.',
+          '`resposta["itens"]` é a lista, e o índice 1 é o **segundo** item (a contagem começa em 0): o dicionário do Leite. Depois `["nome"]` lê o campo, e a saída é Leite.',
+          '`resposta.itens()` é a lista, e `get(1)` pega o **segundo** item (a contagem começa em 0): o `Item` do Leite. Depois `.nome()` lê o campo, e a saída é Leite. (O `record` já declara o formato do contrato.)',
+          '`resposta.Itens` é a lista, e o índice 1 é o **segundo** item (a contagem começa em 0): o `Item` do Leite. Depois `.Nome` lê o campo, e a saída é Leite. (O `record` já declara o formato do contrato.)',
+        ),
       },
     ],
   },
