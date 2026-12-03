@@ -5,6 +5,11 @@
  *  - questões `output`: compila/roda o código de cada linguagem e compara a saída (sensível a
  *    maiúsculas: `True` ≠ `true`) com o `answer` daquela linguagem (ou um dos `accept`);
  *  - questões `bugline`: confere que a linha do bug existe e não está em branco em cada linguagem;
+ *  - visuais de código: rodam e o console (`output`) da linguagem é comparado. Visual SEM `output` é
+ *    um FRAGMENTO ilustrativo (usa `db`, `cliente`, `flags`... que não existem): não roda nem reprova;
+ *    `--fragments-syntax` faz só uma checagem de sintaxe em JS/Python (aviso, não falha);
+ *  - visual que mostra um ERRO de propósito (ex.: estouro de pilha): passa se o processo cai e cada
+ *    linha do `output` (uma mensagem de erro, com nome de erro/exceção) aparece no stderr;
  *  - `--missions`: roda a referência de cada linguagem das missões de código pelo MODO LOCAL
  *    (arquivo de entrada → programa completo → uma linha por caso) em algumas sementes.
  *
@@ -21,6 +26,7 @@
  *   npm run verify-langs -- --phase pensamento-f1
  *   npm run verify-langs -- --track algoritmos --lang java
  *   npm run verify-langs -- --missions [--seeds 3] [--track pensamento]
+ *   npm run verify-langs -- --fragments-syntax     (também confere a sintaxe dos fragmentos JS/Python)
  *   npm run verify-langs -- --emit-local pensamento-missao <SEMENTE> <pasta>
  *
  * Tempo: cada item tem tempo limite (--item-timeout, padrão 20 s); a execução inteira para em 9 min.
@@ -55,6 +61,7 @@ const SEEDS = Number(opt('--seeds') ?? 3);
 const DEADLINE = Date.now() + 9 * 60 * 1000;
 const WITH_MISSIONS = has('--missions');
 const ONLY_MISSIONS = WITH_MISSIONS && !ONLY_PHASE && !has('--questions');
+const FRAGMENTS_SYNTAX = has('--fragments-syntax');
 
 if (ONLY_LANG && !LANGS.includes(ONLY_LANG)) {
   console.error(`--lang precisa ser um de: ${LANGS.join(', ')}`);
@@ -118,9 +125,17 @@ function javaSource(cls: string, code: string): string {
   const { imports, members, body } = splitSnippet(
     code,
     /^import\s/,
-    /^(?!(return|else|new|throw|case|if|for|while|switch)\b)(public\s+|private\s+|protected\s+)?(static\s+|final\s+|abstract\s+)*(record|class|interface|enum|[\w<>[\],.? ]+\s+\w+\s*\([^;]*\)\s*(throws [\w, .]+)?\{?\s*$)/,
+    // Só na coluna 0 (`(?=\S)`): linha indentada é corpo de laço/bloco, nunca membro. Sem isso,
+    // `    for (int[] e : x) {` dentro de um laço do corpo solto virava "método" e engolia o resto.
+    /^(?=\S)(?!(return|else|new|throw|case|if|for|while|switch|do|try|catch|finally|synchronized|var)\b)(public\s+|private\s+|protected\s+)?(static\s+|final\s+|abstract\s+)*(record|class|interface|enum|[\w<>[\],.? ]+\s+\w+\s*\([^;]*\)\s*(throws [\w, .]+)?\{?\s*$)/,
   );
-  const mem = members.map((m) => (/^class\s/.test(m) ? `static ${m}` : m));
+  // Membros soltos rodam a partir do `main` estático: classe aninhada e método sem `static` ganham `static`.
+  const mem = members.map((m) => {
+    if (/^class\s/.test(m)) return `static ${m}`;
+    const head = m.split('\n')[0];
+    if (/\bstatic\b/.test(head) || /^(public\s+|private\s+|protected\s+)?(final\s+|abstract\s+)*(record|class|interface|enum)\b/.test(head)) return m;
+    return m.replace(/^((?:public|private|protected)\s+)?/, '$1static ');
+  });
   return [
     'import java.util.*;',
     ...imports,
@@ -376,6 +391,56 @@ function matches(out: string, want: string): boolean {
   return g === w || stripQ(g) === stripQ(w) || (PLAIN_NUM.test(g) && PLAIN_NUM.test(w) && g.replace(',', '.') === w.replace(',', '.'));
 }
 
+/** Visual sem console na linguagem = fragmento ilustrativo (não é um programa completo). */
+function isFragment(it: QItem, lang: CodeLang): boolean {
+  const shown = it.output === undefined ? undefined : resolve(it.output, lang);
+  return !shown || shown.every((l) => l.trim() === '');
+}
+
+/**
+ * O visual mostra um ERRO de propósito e o processo caiu com ele? Exige: toda linha mostrada é
+ * uma mensagem de erro (nome de erro/exceção/estouro) e aparece no stderr. Um console comum
+ * ("3", "ok") nunca conta: senão "Item.java:3" no stderr mascararia uma falha de compilação.
+ */
+const ERROR_LINE = /(Error|Exception|Traceback|overflow|exceeded)/i;
+function crashMatches(it: QItem, lang: CodeLang, stderr: string): boolean {
+  if (it.output === undefined) return false;
+  const shown = resolve(it.output, lang).filter((l) => l.trim() !== '');
+  if (shown.length === 0 || !shown.every((l) => ERROR_LINE.test(l))) return false;
+  if (/não compila|error CS\d+|\.java:\d+: error/.test(stderr)) return false;
+  const err = norm(stderr);
+  return shown.every((l) => err.includes(norm(l)));
+}
+
+/** Sintaxe dos fragmentos (só JS e Python; Java/C# precisariam dos tipos que o trecho cita). Devolve avisos. */
+function checkFragmentSyntax(frags: { where: string; lang: CodeLang; code: string }[]): string[] {
+  const warn: string[] = [];
+  const AsyncFn = Object.getPrototypeOf(async () => {}).constructor as new (body: string) => unknown;
+  for (const f of frags.filter((x) => x.lang === 'javascript')) {
+    try { new AsyncFn(f.code); } catch (e) { warn.push(`${f.where} [JavaScript]: sintaxe: ${(e as Error).message}`); }
+  }
+  const py = frags.filter((x) => x.lang === 'python');
+  if (py.length) {
+    const dir = path.join(WORK, 'py-frag');
+    write(path.join(dir, 'frags.json'), JSON.stringify(py.map((f) => f.code)));
+    write(path.join(dir, 'check.py'), [
+      'import ast, json, sys',
+      "for i, c in enumerate(json.load(open(sys.argv[1], encoding='utf-8'))):",
+      "    src = 'async def __fragmento():\\n' + '\\n'.join('    ' + l for l in c.split('\\n')) + '\\n    pass\\n'",
+      '    try: ast.parse(src)',
+      "    except SyntaxError as e: print(f'{i}\\t{e.msg} (linha {(e.lineno or 1) - 1})')",
+      '',
+    ].join('\n'));
+    const r = sh('python', ['-X', 'utf8', 'check.py', 'frags.json'], dir);
+    for (const l of r.out.split('\n').filter(Boolean)) {
+      const [i, msg] = l.split('\t');
+      warn.push(`${py[Number(i)].where} [Python]: sintaxe: ${msg}`);
+    }
+    if (r.code !== 0) warn.push(`checagem de sintaxe Python não rodou: ${r.err.trim().slice(0, 200)}`);
+  }
+  return warn;
+}
+
 /* ------------------------------------------------------------------ */
 /* Missões (modo local)                                                */
 /* ------------------------------------------------------------------ */
@@ -448,9 +513,14 @@ function main(): void {
     const meta = new Map<string, { item: QItem; lang: CodeLang }>();
     const lineIssues: string[] = [];
     let buglineChecks = 0;
+    const fragments: { where: string; lang: CodeLang; code: string }[] = [];
     items.forEach((it, n) => {
       for (const lang of codeLangs(it.code).filter((l) => langs.includes(l))) {
         const code = resolve(it.code, lang);
+        if (it.type === 'visual' && isFragment(it, lang)) {
+          fragments.push({ where: it.where, lang, code });
+          continue;
+        }
         if (it.type === 'bugline') {
           buglineChecks++;
           const line = resolve(it.answer as PerLang<number>, lang);
@@ -464,7 +534,7 @@ function main(): void {
         meta.set(id, { item: it, lang });
       }
     });
-    console.log(`Questões e visuais: ${jobs.length} execuções (output/visual) + ${buglineChecks} conferências de linha (bugline) · ${langs.map((l) => LANG_INFO[l].label).join(', ')}`);
+    console.log(`Questões e visuais: ${jobs.length} execuções (output/visual) + ${buglineChecks} conferências de linha (bugline) + ${fragments.length} fragmentos sem output (não executados) · ${langs.map((l) => LANG_INFO[l].label).join(', ')}`);
     const results = runAll(jobs);
     const perLang = new Map<CodeLang, { ok: number; total: number }>();
     for (const j of jobs) {
@@ -483,15 +553,15 @@ function main(): void {
         accept = item.accept === undefined ? [] : resolve(item.accept, lang);
       }
       // Visual que mostra um erro de propósito (ex.: estouro de pilha): o processo cai, e o erro mostrado tem de estar no stderr.
-      const crashShown = item.type === 'visual' && item.output !== undefined ? resolve(item.output, lang).join(NL) : '';
-      const expectedCrash = item.type === 'visual' && !!r && !r.ok && !r.timedOut && crashShown !== '' && norm(r.err).includes(norm(crashShown));
+      const expectedCrash = item.type === 'visual' && !!r && !r.ok && !r.timedOut && crashMatches(item, lang, r.err);
       const okOut = expectedCrash || (!!r && r.ok && (want === undefined || matches(r.out, want) || accept.some((a) => matches(r.out, a))));
       const s = perLang.get(lang) ?? { ok: 0, total: 0 };
       s.total++;
       if (okOut) s.ok++;
       perLang.set(lang, s);
       const label = `${item.where} [${LANG_INFO[lang].label}]`;
-      if (okOut) console.log(`  ok    ${label}: ${JSON.stringify(norm(r!.out))}${want === undefined ? ' (só roda: console parcial)' : ''}`);
+      if (expectedCrash) console.log(`  ok    ${label}: erro esperado no stderr ${JSON.stringify(resolve(item.output!, lang).join(' | '))}`);
+      else if (okOut) console.log(`  ok    ${label}: ${JSON.stringify(norm(r!.out))}${want === undefined ? ' (só roda: console parcial)' : ''}`);
       else {
         failures++;
         const why = !r ? 'não rodou' : r.timedOut ? 'tempo esgotado' : !r.ok ? `erro: ${r.err.trim().split('\n').slice(-3).join(' | ')}` : `saiu ${JSON.stringify(norm(r.out))}, esperado ${JSON.stringify(want)}`;
@@ -499,7 +569,11 @@ function main(): void {
       }
     }
     for (const msg of lineIssues) { failures++; console.log(`  FALHA ${msg}`); }
+    const fragWarn = FRAGMENTS_SYNTAX ? checkFragmentSyntax(fragments) : [];
+    for (const msg of fragWarn) console.log(`  AVISO ${msg}`);
+    const fragByLang = langs.map((l) => `${LANG_INFO[l].label} ${fragments.filter((f) => f.lang === l).length}`).join(' · ');
     console.log(`Resumo questões: ${[...perLang].map(([l, s]) => `${LANG_INFO[l].label} ${s.ok}/${s.total}`).join(' · ') || 'nenhuma'} · bugline ${buglineChecks - lineIssues.length}/${buglineChecks}`);
+    console.log(`Fragmentos sem output (não executados): ${fragByLang}${FRAGMENTS_SYNTAX ? ` · sintaxe JS/Python: ${fragWarn.length} aviso(s)` : ' (sintaxe JS/Python: --fragments-syntax)'}`);
   }
 
   if (WITH_MISSIONS) {
